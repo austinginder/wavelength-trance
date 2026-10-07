@@ -1,0 +1,69 @@
+# Wavelength Trance
+
+A trance synthesizer plugin. Supersaw leads, plucks, pads, offbeat and rolling basses, 303-style acid, arps, stabs, gated chords and risers, with the effects trance is built on: ping-pong delay, a lush hall, the trance gate and sidechain pump. It is a CLAP first, wrapped as VST3, Audio Unit (AUv2) and a standalone app, and it is MIT-licensed from top to bottom.
+
+https://wavelength.run
+
+## What's inside
+
+- **Two unison oscillators**, each with up to 9 voices: saw, square (pulse width), triangle, sine and a dual saw for hoovers. Seven saws follow the Roland JP-8000's uneven voice spacing, so the supersaw shimmers the way the records do. Detune, blend (side voices against the centre), stereo width, octave, semitone, fine, phase retrigger. Osc A can phase-modulate Osc B (FM) for bells, keys and psy leads.
+- **Sub oscillator** (sine, square, triangle; one or two octaves down) and **noise** with a colour control.
+- **Filter:** a zero-delay-feedback 4-pole ladder (LP 24), an Acid mode (a 303-style squelch: a high-pass in the resonance loop and a harder-driven loop), and a state-variable filter for LP 12, BP 12, HP 12 and notch. Drive, key tracking, velocity and a bipolar envelope amount.
+- **Three envelopes** (amp, filter, mod) with analog-style curves, **two LFOs** (seven shapes, free or tempo-synced, per-note retrigger or free-running, fade-in delay).
+- **Mod matrix:** 8 slots from 14 sources (LFOs, envelopes, velocity, key, mod wheel, aftertouch, per-note random, 4 macros) to 29 destinations, including the effects (delay and reverb mix, gate and pump depth, drive).
+- **Four macros** per preset with their own names, for one-knob performance moves (brightness, space, detune, drive).
+- **Voice modes:** poly (up to 16 voices), mono and legato with glide (always or legato-only), pitch bend range, transpose, velocity sensitivity and analog drift.
+- **Arpeggiator:** up, down, up/down, down/up, as played, random and chord modes, 1 to 4 octaves, gate, swing and latch, locked to the host's song position.
+- **Trance gate:** a 16-step pattern at any note value with length, attack, release and depth, sample-accurate against the host's transport.
+- **Effects:** distortion (soft, hard, tube, wavefolder at 2x oversampling, and a bit crusher), chorus, phaser, delay (ping-pong, stereo or mono; tempo-synced or in milliseconds; filters and saturation in the feedback; tape wobble; ducking so echoes bloom between notes), reverb (an 8-line feedback delay network hall), EQ, sidechain-style pump, master width and an output limiter. The low end below ~110 Hz is always kept mono.
+- **53 factory presets** in Lead, Pluck, Pad, Bass, Acid, Arp, Stab, Gate, FX and Keys, levelled so browsing doesn't jump in loudness.
+- **User presets** save as JSON (`.wtpreset`) to `~/Library/Application Support/Wavelength Trance/Presets` on macOS (`%APPDATA%\Wavelength Trance\Presets` on Windows, `~/.local/share/wavelength-trance/presets` on Linux).
+- **Host integration:** every parameter is automatable with readable names and values, state saves by parameter key (presets from older versions keep loading), and CLAP preset discovery lists the factory and user presets in hosts that read it (Bitwig Studio, Wavelength).
+- **Editor:** an HTML interface in an embedded WebView (WKWebView on macOS, WebView2 on Windows).
+
+## Build
+
+Needs CMake 3.21+, Ninja and a C++20 compiler (Xcode's clang on macOS). Dependencies are fetched at configure time.
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+ninja -C build
+```
+
+The plugins land in `build/plugins/`: `Wavelength Trance.clap`, `.vst3`, `.component` and `Wavelength Trance.app` (the standalone). For a universal macOS build add `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`.
+
+To try them in a DAW, copy them to `~/Library/Audio/Plug-Ins/CLAP`, `VST3` and `Components` (macOS).
+
+## Tools and tests
+
+- `build/wt-render --all --out DIR` renders every factory preset through the plugin's CLAP interface with a test pattern that suits its category (chords for pads, an offbeat line for basses, a 303 line for acid, held chords for arps) and prints peak, RMS, stereo correlation, CPU and NaN counts. `--preset NAME`, `--pattern`, `--set key=text` (e.g. `--set filter.cutoff=800Hz`), `--bpm`, `--bars`.
+- `build/wt-test-state` saves a randomized state, reloads it into a new instance and compares every parameter.
+- `build/wt-params` prints the parameter table as JSON (the same data the editor gets).
+- `tools/fxtest_time.cpp` and `tools/fxtest_dyn.cpp` test the effects on their own (transparency at mix 0, stability, reverb decay times, gate and pump timing, aliasing, CPU).
+- The CLAP passes [clap-validator](https://github.com/free-audio/clap-validator).
+
+## Layout
+
+- `src/params.*`: the parameter table. Every module reads it: the DSP, the host, presets, state and the editor. IDs are stable once released.
+- `src/dsp/`: oscillators, filters, envelopes, LFOs and small helpers.
+- `src/voice.*`, `src/engine.*`: voices, voice allocation and stealing, mono/legato, the arpeggiator, global LFOs and the effect chain.
+- `src/fx/`: the effects, header-only.
+- `src/presets.*`, `src/factory_presets.cpp`: the preset format, user presets and the factory bank (written in real units: Hz, seconds, labels).
+- `src/plugin.cpp`: the CLAP plugin (params, state, notes and MIDI, transport, preset discovery and loading, the editor bridge). `src/entry.cpp` exports it; clap-wrapper builds the other formats from the same code.
+- `src/gui/editor.*`, `ui/index.html`: the editor. `ui/dev/` runs the page in a browser with a mock of the plugin for development.
+
+## Preset format
+
+A preset is JSON: a name, a category, the four macro names and every parameter by key. Keys that a version doesn't know are ignored, and missing keys take their defaults.
+
+```json
+{"format": "wavelength-trance", "version": 1, "name": "My Lead", "category": "Lead",
+ "macros": ["Brightness", "Space", "Detune", "Drive"],
+ "params": {"oscA.wave": 0, "oscA.unison": 7, "filter.cutoff": 0.79, "delay.on": 1}}
+```
+
+Continuous values are the parameter's published value: real units for linear parameters (dB, percent as 0 to 1), and 0 to 1 positions for curved ones (cutoff, times); `wt-params` lists each parameter's range and mapping.
+
+## License
+
+MIT, see [license](license). Third-party code is listed in [third_party.md](third_party.md).

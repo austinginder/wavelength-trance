@@ -1,0 +1,670 @@
+#include "engine.hpp"
+
+#include <algorithm>
+
+namespace wt {
+
+namespace {
+
+constexpr float kOutputGain = 1.0f;  // with Volume at its -6 dB default, a single saw peaks around -9 dBFS
+
+template <typename T>
+void eraseIf(std::vector<T>& v, auto pred) {
+    v.erase(std::remove_if(v.begin(), v.end(), pred), v.end());
+}
+
+}  // namespace
+
+Engine::Engine(const ParamStore& store) : params(store) {
+    heldKeys.reserve(128);
+    sustainedKeys.reserve(128);
+    arpInput.reserve(128);
+    arpPhysical.reserve(128);
+    arpSequence.reserve(512);
+    arpSounding.reserve(256);
+    arpScratch.reserve(128);
+    heldScratch.reserve(128);
+    keyScratch.reserve(128);
+}
+
+void Engine::prepare(double sampleRate, uint32_t frames) {
+    sr = sampleRate;
+    maxFrames = frames;
+    dryL.assign(frames, 0.0f);
+    dryR.assign(frames, 0.0f);
+    for (int i = 0; i < kMaxVoices; ++i) voices[i].prepare(float(sr), 0x51ED270Bu + uint32_t(i) * 0x9E3779B9u);
+    gate.prepare(float(sr));
+    pump.prepare(float(sr));
+    dist.prepare(float(sr));
+    chorus.prepare(float(sr));
+    phaser.prepare(float(sr));
+    delay.prepare(float(sr));
+    reverb.prepare(float(sr));
+    eq.prepare(float(sr));
+    limiter.prepare(float(sr));
+    sideHighpass.set(110.0f, 0.7071f, float(sr));
+    volume.setTime(0.02f, float(sr));
+    width.setTime(0.02f, float(sr));
+    vs.sampleRate = float(sr);
+    readSettings();
+    volume.reset(dbToGain(fx.volumeDb));
+    width.reset(fx.width);
+    reset();
+}
+
+void Engine::reset() {
+    for (auto& v : voices) v.kill();
+    heldKeys.clear();
+    sustainedKeys.clear();
+    arpInput.clear();
+    arpPhysical.clear();
+    arpSequence.clear();
+    arpSounding.clear();
+    arpNextBeat = -1;
+    gate.reset();
+    pump.reset();
+    dist.reset();
+    chorus.reset();
+    phaser.reset();
+    delay.reset();
+    reverb.reset();
+    eq.reset();
+    limiter.reset();
+    sideHighpass.reset();
+    silentSamples = 0;
+    freeBeat = 0;
+    lastHostBeat = -1;
+}
+
+// Settings ------------------------------------------------------------------------------------
+
+void Engine::readSettings() {
+    auto& defs = paramDefs();
+    auto raw = [&](uint32_t id) { return params.byId(id); };
+    auto real = [&](uint32_t id) {
+        int i = paramIndex(id);
+        return float(toReal(defs[i], params.get(i)));
+    };
+    auto integer = [&](uint32_t id) { return int(std::lround(raw(id))); };
+    auto flag = [&](uint32_t id) { return raw(id) >= 0.5; };
+    auto div = [&](uint32_t id) { return float(kDivBeats[std::clamp(integer(id), 0, kDivCount - 1)]); };
+    const float bpm = float(std::max(transport.bpm, 1.0));
+    auto beatsToSec = [&](float beats) { return beats * 60.0f / bpm; };
+
+    voiceMode = integer(P::VoiceMode_);
+    polyphony = std::clamp(integer(P::VoicePolyphony), 1, 16);
+    bendRange = float(integer(P::VoiceBend));
+    vs.glide = real(P::VoiceGlide);
+    vs.glideMode = integer(P::VoiceGlideMode);
+    vs.velocitySens = real(P::VoiceVelocity);
+    vs.drift = real(P::VoiceDrift);
+    vs.transpose = float(integer(P::VoiceTranspose));
+
+    for (int o = 0; o < 2; ++o) {
+        uint32_t base = o == 0 ? P::OscAOn : P::OscBOn;
+        auto& os = vs.osc[o];
+        os.on = flag(base + 0);
+        os.wave = integer(base + 1);
+        os.pitch = float(integer(base + 2) * 12 + integer(base + 3)) + real(base + 4) / 100.0f;
+        os.level = real(base + 5);
+        os.pw = real(base + 6);
+        os.unison = integer(base + 7);
+        os.detune = real(base + 8);
+        os.blend = real(base + 9);
+        os.width = real(base + 10);
+        os.retrig = flag(base + 11);
+    }
+    vs.fm = real(P::OscBFM);
+    vs.subLevel = real(P::SubLevel);
+    vs.subWave = integer(P::SubWave_);
+    vs.subOctave = integer(P::SubOctave) + 1;
+    vs.noiseLevel = real(P::NoiseLevel);
+    vs.noiseColor = real(P::NoiseColor);
+
+    vs.filterType = integer(P::FilterType_);
+    vs.cutoff = real(P::FilterCutoff);
+    vs.res = real(P::FilterRes);
+    vs.drive = real(P::FilterDrive);
+    vs.envAmt = real(P::FilterEnvAmt);
+    vs.keyTrack = real(P::FilterKey);
+    vs.velTrack = real(P::FilterVel);
+
+    vs.ampA = real(P::AmpA), vs.ampD = real(P::AmpD), vs.ampS = real(P::AmpS), vs.ampR = real(P::AmpR);
+    vs.filtA = real(P::FiltA), vs.filtD = real(P::FiltD), vs.filtS = real(P::FiltS), vs.filtR = real(P::FiltR);
+    vs.modA = real(P::ModA), vs.modD = real(P::ModD), vs.modS = real(P::ModS), vs.modR = real(P::ModR);
+
+    for (int l = 0; l < 2; ++l) {
+        uint32_t base = l == 0 ? P::Lfo1Shape : P::Lfo2Shape;
+        bool sync = flag(base + 1);
+        float divBeats = div(base + 3);
+        float hz = sync ? 1.0f / beatsToSec(divBeats) : real(base + 2);
+        vs.lfo[l].shape = integer(base + 0);
+        vs.lfo[l].retrig = flag(base + 4);
+        vs.lfo[l].hz = hz;
+        vs.lfo[l].delay = real(base + 5);
+        glfo[l] = {vs.lfo[l].shape, sync, hz, divBeats};
+    }
+
+    for (int m = 0; m < kMacros; ++m) gmod.macros[m] = real(P::Macro1 + m);
+    for (int s = 0; s < kModSlots; ++s) {
+        uint32_t base = P::MatrixBase + 3 * s;
+        vs.matrix[s] = {std::clamp(integer(base), 0, SrcCount - 1), std::clamp(integer(base + 1), 0, DstCount - 1),
+                        real(base + 2)};
+    }
+
+    bool arpOn = flag(P::ArpOn);
+    bool latch = flag(P::ArpLatch);
+    arp.mode = integer(P::ArpMode_);
+    arp.stepBeats = div(P::ArpDiv);
+    arp.octaves = std::clamp(integer(P::ArpOctaves), 1, 4);
+    arp.gate = real(P::ArpGate);
+    arp.swing = real(P::ArpSwing);
+    if (arpOn != arp.on) {
+        // switching the arp hands the held keys over between the arp and the voices
+        for (auto& v : voices)
+            if (v.active) v.release();
+        arpSounding.clear();
+        arpInput.clear();
+        arpPhysical.clear();
+        arpNextBeat = -1;
+        arp.on = arpOn;
+        heldScratch.assign(heldKeys.begin(), heldKeys.end());
+        for (auto& h : heldScratch) {
+            if (arp.on) arpKeyDown(h.key, h.velocity);
+            else voiceNoteOn(h.key, h.channel, h.velocity, h.noteId);
+        }
+    }
+    if (arp.latch && !latch && arpPhysical.empty()) {
+        arpInput.clear();
+        arpBuildSequence();
+        arpReleaseAll();
+        arpNextBeat = -1;
+    }
+    arp.latch = latch;
+    if (arp.on) arpBuildSequence();
+
+    fx.gate.on = flag(P::GateOn);
+    for (int i = 0; i < kGateSteps; ++i) fx.gate.steps[i] = flag(P::GateStepBase + i);
+    fx.gate.numSteps = std::clamp(integer(P::GateSteps), 1, kGateSteps);
+    fx.gate.stepBeats = div(P::GateDiv);
+    fx.gate.length = real(P::GateLength);
+    fx.gate.attack = real(P::GateAttack);
+    fx.gate.release = real(P::GateRelease);
+    fx.gate.depth = real(P::GateDepth);
+
+    fx.pump = {flag(P::PumpOn), div(P::PumpDiv), real(P::PumpDepth), real(P::PumpRelease)};
+    fx.dist = {flag(P::DistOn), integer(P::DistType_), real(P::DistDrive), real(P::DistTone), real(P::DistMix)};
+    fx.chorus = {flag(P::ChorusOn), real(P::ChorusRate), real(P::ChorusDepth), real(P::ChorusMix)};
+    fx.phaser = {flag(P::PhaserOn), real(P::PhaserRate), real(P::PhaserDepth), real(P::PhaserFeedback),
+                 real(P::PhaserMix)};
+    bool delaySync = flag(P::DelaySync);
+    fx.delay.on = flag(P::DelayOn);
+    fx.delay.mode = integer(P::DelayMode_);
+    fx.delay.timeL = delaySync ? beatsToSec(div(P::DelayDivL)) : real(P::DelayTimeL) / 1000.0f;
+    fx.delay.timeR = delaySync ? beatsToSec(div(P::DelayDivR)) : real(P::DelayTimeR) / 1000.0f;
+    fx.delay.timeL = std::min(fx.delay.timeL, 3.9f);
+    fx.delay.timeR = std::min(fx.delay.timeR, 3.9f);
+    fx.delay.feedback = real(P::DelayFeedback);
+    fx.delay.lowCut = real(P::DelayLowCut);
+    fx.delay.highCut = real(P::DelayHighCut);
+    fx.delay.mix = real(P::DelayMix);
+    fx.delay.width = real(P::DelayWidth);
+    fx.delay.mod = real(P::DelayMod);
+    fx.delay.duck = real(P::DelayDuck);
+    fx.reverb = {flag(P::ReverbOn),       real(P::ReverbSize),   real(P::ReverbDecay), real(P::ReverbPredelay) / 1000.0f,
+                 real(P::ReverbDamp),     real(P::ReverbLowCut), real(P::ReverbMix),   real(P::ReverbWidth)};
+    fx.eq = {real(P::EqLowCut), real(P::EqLowGain), real(P::EqHighGain), real(P::EqHighCut)};
+    fx.volumeDb = real(P::MasterVolume);
+    fx.width = real(P::MasterWidth);
+    settingsDirty = false;
+}
+
+// Notes ---------------------------------------------------------------------------------------
+
+void Engine::noteOn(int key, int channel, float velocity, int32_t noteId) {
+    bool idle = std::none_of(voices.begin(), voices.end(), [](const Voice& v) { return v.active; });
+    if (idle && heldKeys.empty() && !transport.playing) {
+        // free-running clock: the gate, pump and arp start their pattern on the first note
+        blockBeat -= beatAt(nowOffset);
+    }
+    eraseIf(heldKeys, [&](const Held& h) { return h.key == key && h.channel == channel; });
+    heldKeys.push_back({key, channel, velocity, noteId, ++noteCounter});
+    eraseIf(sustainedKeys, [&](int k) { return k == key; });
+    if (arp.on) arpKeyDown(key, velocity);
+    else voiceNoteOn(key, channel, velocity, noteId);
+}
+
+void Engine::noteOff(int key, int channel, int32_t noteId) {
+    eraseIf(heldKeys, [&](const Held& h) { return h.key == key && h.channel == channel; });
+    if (arp.on) {
+        arpKeyUp(key);
+        return;
+    }
+    if (sustainDown) {
+        sustainedKeys.push_back(key);
+        return;
+    }
+    voiceNoteOff(key, channel, noteId);
+}
+
+void Engine::choke(int key, int channel) {
+    eraseIf(heldKeys, [&](const Held& h) { return h.key == key && (channel < 0 || h.channel == channel); });
+    for (auto& v : voices)
+        if (v.active && (key < 0 || v.key == key)) v.fastRelease();
+    if (arp.on) arpKeyUp(key);
+}
+
+void Engine::allNotesOff() {
+    heldKeys.clear();
+    sustainedKeys.clear();
+    arpInput.clear();
+    arpPhysical.clear();
+    arpSequence.clear();
+    arpSounding.clear();
+    arpNextBeat = -1;
+    for (auto& v : voices)
+        if (v.active) v.release();
+}
+
+void Engine::setPitchBend(float normalized) {
+    bend = std::clamp(normalized, -1.0f, 1.0f);
+    gmod.bend = bend * bendRange;  // takes effect at the next control update, mid-block
+}
+
+void Engine::setPolyPressure(int key, float v) {
+    for (auto& voice : voices)
+        if (voice.active && voice.key == key) voice.setPressure(v);
+}
+
+void Engine::setSustain(bool down) {
+    if (sustainDown && !down) {
+        keyScratch.assign(sustainedKeys.begin(), sustainedKeys.end());
+        sustainedKeys.clear();
+        for (int k : keyScratch) {
+            bool stillHeld = std::any_of(heldKeys.begin(), heldKeys.end(), [&](const Held& h) { return h.key == k; });
+            if (!stillHeld) voiceNoteOff(k, -1, -1);
+        }
+    }
+    sustainDown = down;
+}
+
+Voice* Engine::allocateVoice() {
+    int used = 0;
+    for (auto& v : voices)
+        if (v.active && !v.stolen) ++used;
+    if (used >= polyphony) {
+        // steal: the quietest released voice, else the oldest held one
+        Voice* victim = nullptr;
+        for (auto& v : voices) {
+            if (!v.active || v.stolen || v.held) continue;
+            if (!victim || v.loudness() < victim->loudness()) victim = &v;
+        }
+        if (!victim)
+            for (auto& v : voices)
+                if (v.active && !v.stolen && (!victim || v.order < victim->order)) victim = &v;
+        if (victim) victim->fastRelease();
+    }
+    for (auto& v : voices)
+        if (!v.active) return &v;
+    // every slot busy fading: take the quietest
+    Voice* quietest = &voices[0];
+    for (auto& v : voices)
+        if (v.loudness() < quietest->loudness()) quietest = &v;
+    quietest->kill();
+    return quietest;
+}
+
+void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId) {
+    bool anyHeld = std::any_of(voices.begin(), voices.end(), [](const Voice& v) { return v.active && v.held; });
+    if (voiceMode == ModePoly) {
+        for (auto& v : voices)  // same key again: let the old one ring out
+            if (v.active && !v.stolen && v.key == key) v.release();
+        float from = (vs.glide > 0.0005f && lastPitch >= 0 && (vs.glideMode == GlideAlways || anyHeld)) ? lastPitch : -1;
+        allocateVoice()->start(key, channel, noteId, velocity, from, vs, gmod, ++noteCounter);
+        lastPitch = float(key);
+        return;
+    }
+    // mono / legato: one voice, last-note priority
+    Voice* mono = nullptr;
+    for (auto& v : voices)
+        if (v.active && !v.stolen) {
+            if (!mono || v.order > mono->order) mono = &v;
+        }
+    bool glide = vs.glide > 0.0005f && (vs.glideMode == GlideAlways || (mono && mono->held));
+    if (mono && mono->held && voiceMode == ModeLegato) {
+        mono->legato(key, noteId, velocity, glide);
+    } else if (mono) {
+        mono->start(key, channel, noteId, velocity, glide ? mono->currentPitch() : -1.0f, vs, gmod, ++noteCounter);
+    } else {
+        float from = (vs.glide > 0.0005f && vs.glideMode == GlideAlways && lastPitch >= 0) ? lastPitch : -1.0f;
+        allocateVoice()->start(key, channel, noteId, velocity, from, vs, gmod, ++noteCounter);
+    }
+    lastPitch = float(key);
+}
+
+void Engine::voiceNoteOff(int key, int channel, int32_t noteId) {
+    if (voiceMode == ModePoly) {
+        for (auto& v : voices)
+            if (v.active && v.held && v.key == key) v.release();
+        return;
+    }
+    Voice* mono = nullptr;
+    for (auto& v : voices)
+        if (v.active && !v.stolen && (!mono || v.order > mono->order)) mono = &v;
+    if (!mono || mono->key != key) return;
+    // fall back to the most recent key still held (arp notes are never in heldKeys)
+    const Held* back = nullptr;
+    if (!arp.on)
+        for (auto& h : heldKeys)
+            if (!back || h.order > back->order) back = &h;
+    if (back) {
+        mono->legato(back->key, back->noteId, back->velocity, vs.glide > 0.0005f);
+        lastPitch = float(back->key);
+    } else {
+        mono->release();
+    }
+}
+
+// Arpeggiator ---------------------------------------------------------------------------------
+
+void Engine::arpKeyDown(int key, float velocity) {
+    if (arp.latch && arpPhysical.empty()) {
+        // a new chord replaces the latched one
+        arpInput.clear();
+    }
+    eraseIf(arpPhysical, [&](int k) { return k == key; });
+    arpPhysical.push_back(key);
+    eraseIf(arpInput, [&](const ArpNote& n) { return n.key == key; });
+    arpInput.push_back({key, velocity});
+    arpBuildSequence();
+    if (arpNextBeat < 0) {
+        arpIndex = 0;
+        arpDirection = 1;
+        arpStepCount = 0;
+        arpStep(beatAt(nowOffset));
+    }
+}
+
+void Engine::arpKeyUp(int key) {
+    eraseIf(arpPhysical, [&](int k) { return k == key; });
+    if (arp.latch) return;
+    eraseIf(arpInput, [&](const ArpNote& n) { return n.key == key; });
+    arpBuildSequence();
+    if (arpInput.empty()) {
+        arpReleaseAll();
+        arpNextBeat = -1;
+    }
+}
+
+void Engine::arpBuildSequence() {
+    auto& base = arpScratch;
+    base.assign(arpInput.begin(), arpInput.end());
+    if (arp.mode != ArpPlayed)
+        std::sort(base.begin(), base.end(), [](const ArpNote& a, const ArpNote& b) { return a.key < b.key; });
+    arpSequence.clear();
+    for (int o = 0; o < arp.octaves; ++o)
+        for (auto& n : base) arpSequence.push_back({n.key + 12 * o, n.velocity});
+    if (arp.mode == ArpDown) std::reverse(arpSequence.begin(), arpSequence.end());
+    if ((arp.mode == ArpUpDown || arp.mode == ArpDownUp) && arpSequence.size() > 2) {
+        if (arp.mode == ArpDownUp) std::reverse(arpSequence.begin(), arpSequence.end());
+        for (int i = int(arpSequence.size()) - 2; i >= 1; --i) arpSequence.push_back(arpSequence[i]);
+    }
+}
+
+void Engine::arpReleaseAll() {
+    for (auto& s : arpSounding) voiceNoteOff(s.key, -1, -1);
+    arpSounding.clear();
+}
+
+void Engine::arpStep(double beat) {
+    if (arpSequence.empty()) {
+        arpNextBeat = -1;
+        return;
+    }
+    const double stepLen = arp.stepBeats;
+    const double offBeat = beat + std::max(0.02, double(arp.gate)) * stepLen;
+    // legato steps (gate 1) overlap the next note slightly so mono voices glide/tie
+    if (arp.mode == ArpChord) {
+        int octave = int(arpStepCount % uint64_t(arp.octaves));
+        for (auto& n : arpInput) {
+            voiceNoteOn(n.key + 12 * octave, 0, n.velocity, -1);
+            arpSounding.push_back({n.key + 12 * octave, offBeat});
+        }
+    } else {
+        int size = int(arpSequence.size());
+        int idx;
+        if (arp.mode == ArpRandom) idx = int(arpRng.nextU32() % uint32_t(size));
+        else idx = arpIndex % size;
+        arpIndex = (idx + 1) % size;
+        const auto& n = arpSequence[idx];
+        voiceNoteOn(n.key, 0, n.velocity, -1);
+        arpSounding.push_back({n.key, offBeat});
+    }
+    ++arpStepCount;
+    double grid = std::floor(beat / stepLen + 1e-6) + 1.0;
+    double swing = (int64_t(grid) & 1) ? double(arp.swing) * 0.33 * stepLen : 0.0;
+    arpNextBeat = grid * stepLen + swing;
+}
+
+double Engine::arpNextEventBeat() const {
+    double next = arpNextBeat;
+    for (auto& s : arpSounding)
+        if (next < 0 || s.offBeat < next) next = s.offBeat;
+    return next;
+}
+
+void Engine::arpProcessEvents(double beat) {
+    // offs first, so a note that ends exactly on the next step doesn't cut the new one
+    for (size_t i = 0; i < arpSounding.size();) {
+        if (arpSounding[i].offBeat <= beat + 1e-9) {
+            int key = arpSounding[i].key;
+            arpSounding.erase(arpSounding.begin() + long(i));
+            bool again = std::any_of(arpSounding.begin(), arpSounding.end(), [&](auto& s) { return s.key == key; });
+            if (!again) voiceNoteOff(key, -1, -1);
+        } else {
+            ++i;
+        }
+    }
+    if (arpNextBeat >= 0 && arpNextBeat <= beat + 1e-9) arpStep(arpNextBeat);
+}
+
+// Rendering -----------------------------------------------------------------------------------
+
+void Engine::beginBlock(const Transport& t, uint32_t frames) {
+    double prevBpm = transport.bpm;
+    transport = t;
+    if (!(transport.bpm > 1.0)) transport.bpm = 140;
+    beatsPerSample = transport.bpm / 60.0 / sr;
+    if (transport.playing && transport.hasBeats) {
+        blockBeat = transport.beatPos;
+        // a jump (loop, relocate, start) re-syncs the arp to the new position
+        if (lastHostBeat < 0 || std::fabs(blockBeat - lastHostBeat) > 0.01) {
+            if (arpNextBeat >= 0) {
+                arpReleaseAll();
+                arpNextBeat = blockBeat;
+            }
+        }
+        lastHostBeat = blockBeat + double(frames) * beatsPerSample;
+    } else {
+        blockBeat = freeBeat;
+        lastHostBeat = -1;
+    }
+    nowOffset = 0;
+    if (frames > maxFrames) frames = maxFrames;
+    std::fill(dryL.begin(), dryL.begin() + frames, 0.0f);
+    std::fill(dryR.begin(), dryR.begin() + frames, 0.0f);
+    if (prevBpm != transport.bpm) settingsDirty = true;
+    readSettings();
+    gmod.bend = bend * bendRange;
+    gmod.wheel = modWheel;
+    gmod.aftertouch = channelPressure;
+}
+
+void Engine::updateGlobalLfos(uint32_t n, double beat) {
+    for (int l = 0; l < 2; ++l) {
+        if (glfo[l].sync && transport.playing && transport.hasBeats) globalLfo[l].setPhase(beat / glfo[l].divBeats);
+        else globalLfo[l].advance(double(glfo[l].hz) * double(n) / sr);
+        gmod.lfo[l] = globalLfo[l].value(glfo[l].shape);
+    }
+    std::fill(std::begin(globalDst), std::end(globalDst), 0.0f);
+    for (auto& slot : vs.matrix) {
+        if (slot.dst < kFirstGlobalDst || slot.src == SrcNone) continue;
+        float v = 0;
+        switch (slot.src) {
+            case SrcLfo1: v = gmod.lfo[0]; break;
+            case SrcLfo2: v = gmod.lfo[1]; break;
+            case SrcModWheel: v = gmod.wheel; break;
+            case SrcAftertouch: v = gmod.aftertouch; break;
+            case SrcMacro1: case SrcMacro2: case SrcMacro3: case SrcMacro4: v = gmod.macros[slot.src - SrcMacro1]; break;
+            default: break;  // per-note sources don't reach global destinations
+        }
+        globalDst[slot.dst] += slot.amount * v;
+    }
+}
+
+void Engine::renderVoices(uint32_t offset, uint32_t n) {
+    float* L = dryL.data() + offset;
+    float* R = dryR.data() + offset;
+    for (auto& v : voices)
+        if (v.active) v.render(L, R, int(n), vs, gmod);
+}
+
+void Engine::render(uint32_t offset, uint32_t n) {
+    if (settingsDirty) readSettings();
+    if (offset + n > maxFrames) n = offset < maxFrames ? maxFrames - offset : 0;
+    uint32_t pos = offset, end = offset + n;
+    int guard = 0;
+    while (pos < end) {
+        uint32_t chunk = std::min<uint32_t>(end - pos, kControlBlock);
+        if (arp.on) {
+            double next = arpNextEventBeat();
+            if (next >= 0) {
+                double b0 = beatAt(pos);
+                if (next <= b0 + 1e-9) {
+                    if (++guard < 64) {
+                        nowOffset = pos;
+                        arpProcessEvents(b0);
+                        continue;
+                    }
+                } else {
+                    double samples = (next - b0) / beatsPerSample;
+                    if (samples < double(chunk)) chunk = std::max<uint32_t>(1, uint32_t(std::ceil(samples)));
+                }
+            }
+        }
+        guard = 0;
+        updateGlobalLfos(chunk, beatAt(pos));
+        renderVoices(pos, chunk);
+        pos += chunk;
+    }
+    nowOffset = end;
+}
+
+void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
+    if (frames > maxFrames) frames = maxFrames;
+    if (!transport.playing || !transport.hasBeats) freeBeat = blockBeat + double(frames) * beatsPerSample;
+
+    // Switching an effect crossfades over ~10 ms (it runs on a copy while fading) instead of cutting.
+    const float fadeStep = 1.0f / (0.01f * float(sr));
+    auto run = [&](int slot, bool on, auto& effect, float* L, float* R, int n, auto&& apply) {
+        float& f = fxFade[slot];
+        if (!on && f <= 0.0f) {
+            wasOn[slot] = false;
+            return;
+        }
+        if (on && !wasOn[slot] && f <= 0.0f) effect.reset();
+        wasOn[slot] = on;
+        if (on && f >= 1.0f) {
+            apply(L, R);
+            return;
+        }
+        std::copy(L, L + n, fadeL.begin());
+        std::copy(R, R + n, fadeR.begin());
+        apply(fadeL.data(), fadeR.data());
+        for (int i = 0; i < n; ++i) {
+            f = clampf(f + (on ? fadeStep : -fadeStep), 0.0f, 1.0f);
+            L[i] += (fadeL[i] - L[i]) * f;
+            R[i] += (fadeR[i] - R[i]) * f;
+        }
+    };
+    auto c01 = [](float v) { return clampf(v, 0.0f, 1.0f); };
+    float peakL = 0, peakR = 0;
+
+    for (uint32_t pos = 0; pos < frames; pos += kFxBlock) {
+        uint32_t n = std::min<uint32_t>(kFxBlock, frames - pos);
+        float* L = dryL.data() + pos;
+        float* R = dryR.data() + pos;
+        double beat = beatAt(pos);
+        int ni = int(n);
+
+        run(0, fx.gate.on, gate, L, R, ni, [&](float* l, float* r) {
+            gate.set(fx.gate.steps, fx.gate.numSteps, fx.gate.stepBeats, fx.gate.length, fx.gate.attack,
+                     fx.gate.release, c01(fx.gate.depth + globalDst[DstGateDepth]));
+            gate.process(l, r, ni, beat, beatsPerSample);
+        });
+        run(1, fx.dist.on, dist, L, R, ni, [&](float* l, float* r) {
+            dist.set(fx.dist.type, c01(fx.dist.drive + globalDst[DstDistDrive]), fx.dist.tone, fx.dist.mix);
+            dist.process(l, r, ni);
+        });
+        run(2, fx.chorus.on, chorus, L, R, ni, [&](float* l, float* r) {
+            chorus.set(fx.chorus.rate, fx.chorus.depth, c01(fx.chorus.mix + globalDst[DstChorusMix]));
+            chorus.process(l, r, ni);
+        });
+        run(3, fx.phaser.on, phaser, L, R, ni, [&](float* l, float* r) {
+            phaser.set(fx.phaser.rate, fx.phaser.depth, fx.phaser.feedback, c01(fx.phaser.mix + globalDst[DstPhaserMix]));
+            phaser.process(l, r, ni);
+        });
+        run(4, fx.delay.on, delay, L, R, ni, [&](float* l, float* r) {
+            delay.set(fx.delay.mode, fx.delay.timeL, fx.delay.timeR, c01(fx.delay.feedback + globalDst[DstDelayFeedback]),
+                      fx.delay.lowCut, fx.delay.highCut, c01(fx.delay.mix + globalDst[DstDelayMix]), fx.delay.width,
+                      fx.delay.mod, fx.delay.duck);
+            delay.process(l, r, ni);
+        });
+        run(5, fx.reverb.on, reverb, L, R, ni, [&](float* l, float* r) {
+            reverb.set(c01(fx.reverb.size + globalDst[DstReverbSize]), fx.reverb.decay, fx.reverb.predelay,
+                       fx.reverb.damp, fx.reverb.lowCut, c01(fx.reverb.mix + globalDst[DstReverbMix]), fx.reverb.width);
+            reverb.process(l, r, ni);
+        });
+        eq.set(fx.eq.lowCut, fx.eq.lowGain, fx.eq.highGain, fx.eq.highCut);
+        eq.process(L, R, ni);
+        run(6, fx.pump.on, pump, L, R, ni, [&](float* l, float* r) {
+            pump.set(fx.pump.periodBeats, c01(fx.pump.depth + globalDst[DstPumpDepth]), fx.pump.release);
+            pump.process(l, r, ni, beat, beatsPerSample);
+        });
+
+        volume.set(dbToGain(fx.volumeDb));
+        width.set(fx.width);
+        for (int i = 0; i < ni; ++i) {
+            float w = width.next();
+            float g = volume.next() * kOutputGain;
+            float mid = 0.5f * (L[i] + R[i]), side = sideHighpass.highpass(0.5f * (L[i] - R[i]) * w);
+            L[i] = (mid + side) * g;
+            R[i] = (mid - side) * g;
+        }
+        limiter.process(L, R, ni);
+        for (int i = 0; i < ni; ++i) {
+            outL[pos + i] = L[i];
+            outR[pos + i] = R[i];
+            peakL = std::max(peakL, std::fabs(L[i]));
+            peakR = std::max(peakR, std::fabs(R[i]));
+        }
+    }
+
+    meterL.store(std::max(meterL.load(std::memory_order_relaxed), peakL), std::memory_order_relaxed);
+    meterR.store(std::max(meterR.load(std::memory_order_relaxed), peakR), std::memory_order_relaxed);
+    gateStep.store(fx.gate.on ? gate.currentStep() : -1, std::memory_order_relaxed);
+    int count = 0;
+    for (auto& v : voices)
+        if (v.active && !v.stolen) ++count;
+    voiceCount.store(count, std::memory_order_relaxed);
+
+    if (count == 0 && std::max(peakL, peakR) < 3e-6f) silentSamples += frames;
+    else silentSamples = 0;
+}
+
+bool Engine::isSleeping() const {
+    bool anyVoice = std::any_of(voices.begin(), voices.end(), [](const Voice& v) { return v.active; });
+    return !anyVoice && arpNextBeat < 0 && silentSamples > uint32_t(sr * 0.5);
+}
+
+}  // namespace wt
