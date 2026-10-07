@@ -38,7 +38,7 @@ struct ParamDef {
 // Shared enums --------------------------------------------------------------------------------
 
 enum Wave { WaveSaw, WaveSquare, WaveTriangle, WaveSine, WaveDualSaw, WaveCount };
-enum FilterType { FltLP24, FltLP12, FltBP12, FltHP12, FltNotch, FltAcid, FltCount };
+enum FilterType { FltLP24, FltLP12, FltBP12, FltHP12, FltNotch, FltAcid, FltVowel, FltCount };
 enum VoiceMode { ModePoly, ModeMono, ModeLegato };
 enum GlideMode { GlideAlways, GlideLegato };
 enum LfoShape { LfoSine, LfoTriangle, LfoSawUp, LfoSawDown, LfoSquare, LfoSampleHold, LfoSmoothRandom };
@@ -49,15 +49,15 @@ enum DistType { DistSoft, DistHard, DistTube, DistFold, DistCrush };
 enum DelayMode { DelayPingPong, DelayStereo, DelayMono };
 
 // Tempo divisions in quarter-note beats, slowest first.
-constexpr int kDivCount = 19;
+constexpr int kDivCount = 21;
 extern const double kDivBeats[kDivCount];
 extern const char* const kDivNames[kDivCount];
-constexpr int kDiv1_4 = 8, kDiv1_8D = 10, kDiv1_8 = 11, kDiv1_16 = 14, kDiv1Bar = 3;
+constexpr int kDiv1_2 = 7, kDiv1_4 = 10, kDiv1_8D = 12, kDiv1_8 = 13, kDiv1_16 = 16, kDiv1Bar = 5;
 
 enum ModSrc {
     SrcNone, SrcLfo1, SrcLfo2, SrcModEnv, SrcFiltEnv, SrcAmpEnv, SrcVelocity, SrcKey,
     SrcModWheel, SrcAftertouch, SrcRandom, SrcMacro1, SrcMacro2, SrcMacro3, SrcMacro4,
-    SrcRelease,  // 0 while the key is held, rising to 1 over the amp release after note-off
+    SrcRelease,  // 0 while the key is held, rising to 1 over the first half of the amp release
     SrcCount
 };
 // Matrix sources and destinations are saved by index: append new ones within their group (and
@@ -88,7 +88,7 @@ enum : uint32_t {
     VoiceMode_ = 200, VoicePolyphony, VoiceGlide, VoiceGlideMode, VoiceBend, VoiceVelocity, VoiceTranspose, VoiceDrift,
     OscAOn = 300, OscAWave, OscAOctave, OscASemi, OscAFine, OscALevel, OscAPW, OscAUnison, OscADetune, OscABlend, OscAWidth, OscARetrig,
     OscBOn = 400, OscBWave, OscBOctave, OscBSemi, OscBFine, OscBLevel, OscBPW, OscBUnison, OscBDetune, OscBBlend, OscBWidth, OscBRetrig, OscBFM,
-    SubLevel = 500, SubWave_, SubOctave, NoiseLevel, NoiseColor,
+    SubLevel = 500, SubWave_, SubOctave, NoiseLevel, NoiseColor, NoisePostFilter,
     FilterType_ = 600, FilterCutoff, FilterRes, FilterDrive, FilterEnvAmt, FilterKey, FilterVel,
     AmpA = 700, AmpD, AmpS, AmpR, FiltA, FiltD, FiltS, FiltR, ModA, ModD, ModS, ModR,
     Lfo1Shape = 800, Lfo1Sync, Lfo1Rate, Lfo1Div, Lfo1Retrig, Lfo1Delay,

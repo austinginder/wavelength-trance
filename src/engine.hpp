@@ -83,6 +83,7 @@ public:
 
     // read by the GUI thread
     std::atomic<float> meterL{0}, meterR{0};
+    std::atomic<float> limiterDb{0};  // deepest output-limiter gain reduction since the GUI last read it
     std::atomic<int> gateStep{-1};
     std::atomic<int> voiceCount{0};
 
@@ -90,7 +91,7 @@ private:
     void readSettings();
     bool glides() const { return vs.glide > 0.0005f || glideRouted; }  // base glide, or a slot modulating it
     Voice* allocateVoice();
-    void voiceNoteOn(int key, int channel, float velocity, int32_t noteId);
+    void voiceNoteOn(int key, int channel, float velocity, int32_t noteId, bool accent = false);
     void voiceNoteOff(int key, int channel, int32_t noteId);
     void updateGlobalLfos(uint32_t n, double beat);
     void renderVoices(uint32_t offset, uint32_t n);

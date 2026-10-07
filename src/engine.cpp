@@ -120,6 +120,7 @@ void Engine::readSettings() {
     vs.subOctave = integer(P::SubOctave) + 1;
     vs.noiseLevel = real(P::NoiseLevel);
     vs.noiseColor = real(P::NoiseColor);
+    vs.noisePost = flag(P::NoisePostFilter);
 
     vs.filterType = integer(P::FilterType_);
     vs.cutoff = real(P::FilterCutoff);
@@ -320,13 +321,15 @@ Voice* Engine::allocateVoice() {
     return quietest;
 }
 
-void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId) {
+void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId, bool accent) {
     bool anyHeld = std::any_of(voices.begin(), voices.end(), [](const Voice& v) { return v.active && v.held; });
     if (voiceMode == ModePoly) {
         for (auto& v : voices)  // same key again: let the old one ring out
             if (v.active && !v.stolen && v.key == key) v.release();
         float from = (glides() && lastPitch >= 0 && (vs.glideMode == GlideAlways || anyHeld)) ? lastPitch : -1;
-        allocateVoice()->start(key, channel, noteId, velocity, from, vs, gmod, ++noteCounter);
+        Voice* v = allocateVoice();
+        v->start(key, channel, noteId, velocity, from, vs, gmod, ++noteCounter);
+        v->setAccent(accent);
         lastPitch = float(key);
         return;
     }
@@ -343,8 +346,10 @@ void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId) {
         mono->start(key, channel, noteId, velocity, glide ? mono->currentPitch() : -1.0f, vs, gmod, ++noteCounter);
     } else {
         float from = (glides() && vs.glideMode == GlideAlways && lastPitch >= 0) ? lastPitch : -1.0f;
-        allocateVoice()->start(key, channel, noteId, velocity, from, vs, gmod, ++noteCounter);
+        mono = allocateVoice();
+        mono->start(key, channel, noteId, velocity, from, vs, gmod, ++noteCounter);
     }
+    mono->setAccent(accent);
     lastPitch = float(key);
 }
 
@@ -437,7 +442,7 @@ void Engine::arpStep(double beat) {
     } else if (arp.mode == ArpChord) {
         int octave = int(arpStepCount % uint64_t(arpOctavesNow));
         for (auto& n : arpInput) {
-            voiceNoteOn(n.key + 12 * octave, 0, velocity(n.velocity), -1);
+            voiceNoteOn(n.key + 12 * octave, 0, velocity(n.velocity), -1, step == ArpStepAccent);
             arpSounding.push_back({n.key + 12 * octave, offBeat});
         }
     } else {
@@ -447,7 +452,7 @@ void Engine::arpStep(double beat) {
         else idx = arpIndex % size;
         arpIndex = (idx + 1) % size;
         const auto& n = arpSequence[idx];
-        voiceNoteOn(n.key, 0, velocity(n.velocity), -1);
+        voiceNoteOn(n.key, 0, velocity(n.velocity), -1, step == ArpStepAccent);
         arpSounding.push_back({n.key, offBeat});
     }
     ++arpStepCount;
@@ -603,7 +608,7 @@ void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
         }
     };
     auto c01 = [](float v) { return clampf(v, 0.0f, 1.0f); };
-    float peakL = 0, peakR = 0;
+    float peakL = 0, peakR = 0, blockGr = 0;
 
     for (uint32_t pos = 0; pos < frames; pos += kFxBlock) {
         uint32_t n = std::min<uint32_t>(kFxBlock, frames - pos);
@@ -663,6 +668,7 @@ void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
             R[i] = (mid - side) * g;
         }
         limiter.process(L, R, ni);
+        blockGr = std::max(blockGr, limiter.gainReductionDb());
         for (int i = 0; i < ni; ++i) {
             outL[pos + i] = L[i];
             outR[pos + i] = R[i];
@@ -673,6 +679,7 @@ void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
 
     meterL.store(std::max(meterL.load(std::memory_order_relaxed), peakL), std::memory_order_relaxed);
     meterR.store(std::max(meterR.load(std::memory_order_relaxed), peakR), std::memory_order_relaxed);
+    limiterDb.store(std::max(limiterDb.load(std::memory_order_relaxed), blockGr), std::memory_order_relaxed);
     gateStep.store(fx.gate.on ? gate.currentStep() : -1, std::memory_order_relaxed);
     int count = 0;
     for (auto& v : voices)

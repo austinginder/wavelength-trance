@@ -36,6 +36,7 @@ void Voice::start(int k, int ch, int32_t id, float vel, float glideFrom, const V
     fadeStep = 0;
     pressure = 0;
     random = rng.bipolar();
+    accent = false;
     driftSemis = s.drift * rng.bipolar() * 0.12f;
     driftCutoff = s.drift * rng.bipolar() * 0.25f;
     targetPitch = float(k);
@@ -55,6 +56,7 @@ void Voice::start(int k, int ch, int32_t id, float vel, float glideFrom, const V
         filterL.reset();
         filterR.reset();
         noiseTone.reset();
+        noiseToneR.reset();
     }
     amp.gate(true);
     filtEnv.gate(true);
@@ -116,7 +118,9 @@ void Voice::controlUpdate(const VoiceSettings& s, const GlobalMod& g, int n) {
     src[SrcAftertouch] = std::max(g.aftertouch, pressure);
     src[SrcRandom] = random;
     for (int m = 0; m < kMacros; ++m) src[SrcMacro1 + m] = g.macros[m];
-    src[SrcRelease] = held ? 0.0f : clampf(releaseAge / std::max(s.ampR, 0.01f), 0.0f, 1.0f);
+    // over the first half of the amp release, eased out, so a release dive moves while the note is still loud
+    float rel = held ? 0.0f : clampf(releaseAge / std::max(0.5f * s.ampR, 0.005f), 0.0f, 1.0f);
+    src[SrcRelease] = 1.0f - (1.0f - rel) * (1.0f - rel);
 
     float rateMod[2] = {0, 0}, depth[3] = {1, 1, 1};  // LFO 1, LFO 2, mod env
     for (auto& slot : s.matrix) {
@@ -208,21 +212,23 @@ void Voice::controlUpdate(const VoiceSettings& s, const GlobalMod& g, int n) {
     float fm = clampf(s.fm + mods[DstFM], 0.0f, 1.0f);
     fmAmt = s.osc[0].on && s.osc[1].on ? fm * fm * 1.2f : 0.0f;  // up to ~7.5 rad of phase deviation
     noiseTone.set(200.0f * std::pow(100.0f, s.noiseColor), sr);
+    noiseToneR.set(200.0f * std::pow(100.0f, s.noiseColor), sr);
 
     // filter
-    float envAmt = clampf(s.envAmt + mods[DstEnvAmount], -1.0f, 1.0f);
+    float envAmt = clampf(s.envAmt + mods[DstEnvAmount] + (accent ? 0.2f : 0.0f), -1.0f, 1.0f);
     float semis = envAmt * filtEnv.level * 96.0f + s.keyTrack * (float(key) - 60.0f) +
                   s.velTrack * (velocity - 1.0f) * 48.0f + mods[DstCutoff] * 96.0f + driftCutoff * 12.0f;
     float cutoff = s.cutoff * std::exp2(semis / 12.0f);
     gPrev = gNext;
     gNext = filterG(cutoff, sr);
     resNow = clampf(s.res + mods[DstResonance], 0.0f, 1.0f);
+    if (s.filterType == FltVowel) formants.set(Formants::position(cutoff), resNow, sr);
     float drv = clampf(s.drive + mods[DstDrive], 0.0f, 1.0f);
     driveNow = 1.0f + 7.0f * drv * std::sqrt(drv);
     hpCoef = 1.0f - std::exp(-kTwoPi * 140.0f / sr);
 
     // amp, pan
-    velGain = 1.0f - s.velocitySens * (1.0f - velocity);
+    velGain = (1.0f - s.velocitySens * (1.0f - velocity)) * (accent ? 1.6f : 1.0f);
     ampModPrev = ampModNext;
     ampModNext = clampf(1.0f + mods[DstAmp], 0.0f, 2.0f);
     panLPrev = panL;
@@ -262,13 +268,30 @@ bool Voice::render(float* outL, float* outR, int n, const VoiceSettings& s, cons
                 subPhase += incSub;
                 if (subPhase >= 1.0f) subPhase -= 1.0f;
             }
-            float noise = nl > 0.0001f ? noiseTone.lowpass(rng.bipolar()) * nl * 1.4f : 0.0f;
-            float inL = (aL * la + bL * lb + sub + noise) * kMixHeadroom;
-            float inR = (aR * la + bR * lb + sub + noise) * kMixHeadroom;
+            // stereo noise: the right side half shares the left's, half its own (correlation 0.5)
+            float noiseL = 0, noiseR = 0;
+            if (nl > 0.0001f) {
+                float n1 = rng.bipolar(), n2 = rng.bipolar();
+                noiseL = noiseTone.lowpass(n1) * nl * 1.4f;
+                noiseR = noiseToneR.lowpass(0.5f * n1 + 0.866f * n2) * nl * 1.4f;
+            }
+            const bool pre = !s.noisePost;
+            float inL = (aL * la + bL * lb + sub + (pre ? noiseL : 0.0f)) * kMixHeadroom;
+            float inR = (aR * la + bR * lb + sub + (pre ? noiseR : 0.0f)) * kMixHeadroom;
 
-            float gg = lerp(gPrev, gNext, t);
-            float yL = filterL.process(ftype, inL, gg, resNow, driveNow, hpCoef);
-            float yR = filterR.process(ftype, inR, gg, resNow, driveNow, hpCoef);
+            float yL, yR;
+            if (ftype == FltVowel) {
+                yL = filterL.vowel(inL, formants, driveNow);
+                yR = filterR.vowel(inR, formants, driveNow);
+            } else {
+                float gg = lerp(gPrev, gNext, t);
+                yL = filterL.process(ftype, inL, gg, resNow, driveNow, hpCoef);
+                yR = filterR.process(ftype, inR, gg, resNow, driveNow, hpCoef);
+            }
+            if (!pre) {
+                yL += noiseL * kMixHeadroom;
+                yR += noiseR * kMixHeadroom;
+            }
 
             float e = amp.next();
             filtEnv.next();

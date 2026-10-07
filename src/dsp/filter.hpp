@@ -7,13 +7,65 @@
 
 namespace wt {
 
+// Vowel: three formant band-passes (alto formants, Csound's table) morphing u -> o -> a -> e -> i as the
+// cutoff rises from 200 Hz to 4 kHz, so a sweep "says" the vowels and calls sound sung, not filtered.
+struct Formants {
+    static constexpr int kVowels = 5;
+    // per vowel: F1..F3 in Hz, gains in dB, bandwidths in Hz
+    static constexpr float freq[kVowels][3] = {
+        {325, 700, 2530}, {450, 800, 2830}, {800, 1150, 2800}, {400, 1600, 2700}, {350, 1700, 2700}};
+    static constexpr float gainDb[kVowels][3] = {{0, -12, -30}, {0, -9, -16}, {0, -4, -20}, {0, -24, -30}, {0, -20, -30}};
+    static constexpr float width[kVowels][3] = {{50, 60, 170}, {70, 80, 100}, {80, 90, 120}, {60, 80, 120}, {50, 100, 120}};
+
+    float a1[3] = {}, a2[3] = {}, a3[3] = {}, k[3] = {}, gain[3] = {};
+
+    // position 0..4 between the vowels; res 0..1 sharpens the formants
+    void set(float position, float res, float sampleRate) {
+        position = clampf(position, 0.0f, float(kVowels - 1));
+        int i = std::min(int(position), kVowels - 2);
+        float t = position - float(i);
+        float sharpen = 0.6f + 1.2f * res;
+        for (int b = 0; b < 3; ++b) {
+            float f = lerp(freq[i][b], freq[i + 1][b], t);
+            float bw = lerp(width[i][b], width[i + 1][b], t);
+            float g = std::tan(kPi * clampf(f, 20.0f, sampleRate * 0.45f) / sampleRate);
+            k[b] = bw / (f * sharpen);
+            a1[b] = 1.0f / (1.0f + g * (g + k[b]));
+            a2[b] = g * a1[b];
+            a3[b] = g * a2[b];
+            gain[b] = dbToGain(lerp(gainDb[i][b], gainDb[i + 1][b], t));
+        }
+    }
+    // cutoff 200 Hz .. 4 kHz -> vowel position 0..4
+    static float position(float cutoffHz) { return 4.0f * std::log2(std::max(cutoffHz, 1.0f) / 200.0f) / std::log2(20.0f); }
+};
+
 struct VoiceFilter {
     // ladder state
     float s1 = 0, s2 = 0, s3 = 0, s4 = 0, fbHp = 0;
     // svf state
     float ic1 = 0, ic2 = 0;
+    // formant states
+    float f1[3] = {}, f2[3] = {};
 
-    void reset() { s1 = s2 = s3 = s4 = fbHp = ic1 = ic2 = 0; }
+    void reset() {
+        s1 = s2 = s3 = s4 = fbHp = ic1 = ic2 = 0;
+        for (int b = 0; b < 3; ++b) f1[b] = f2[b] = 0;
+    }
+
+    inline float vowel(float x, const Formants& fm, float drive) {
+        float in = drive > 1.0f ? fastTanh(x * drive) / std::sqrt(drive) * 1.2f : x;
+        float out = 0;
+        for (int b = 0; b < 3; ++b) {
+            float v3 = in - f2[b];
+            float v1 = fm.a1[b] * f1[b] + fm.a2[b] * v3;
+            float v2 = f2[b] + fm.a2[b] * f1[b] + fm.a3[b] * v3;
+            f1[b] = undenorm(2.0f * v1 - f1[b]);
+            f2[b] = undenorm(2.0f * v2 - f2[b]);
+            out += fm.k[b] * v1 * fm.gain[b];  // k * band = unity gain at the formant
+        }
+        return out * 3.2f;  // narrow formants pass less energy than a low-pass: keep the level comparable
+    }
 
     // g = tan(pi * fc / fs), interpolated per sample by the caller. res 0..1, drive = linear pre-gain.
     inline float process(int type, float x, float g, float res, float drive, float hpCoef) {

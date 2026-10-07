@@ -33,6 +33,7 @@ struct VoiceSettings {
     OscSettings osc[2];
     float fm = 0;
     float subLevel = 0, noiseLevel = 0, noiseColor = 0.7f;
+    bool noisePost = false;  // noise skips the filter
     int subWave = SubSine, subOctave = 1;
     int filterType = FltLP24;
     float cutoff = 6000, res = 0.1f, drive = 0, envAmt = 0, keyTrack = 0.3f, velTrack = 0;
@@ -72,6 +73,7 @@ public:
     void fastRelease();  // stolen: fade out in a few ms
     void kill() { active = false; }
     void setPressure(float p) { pressure = p; }
+    void setAccent(bool a) { accent = a; }  // the arp's accent steps: louder, with a filter kick
 
     // Adds n samples into outL/outR. Returns false when the voice finished.
     bool render(float* outL, float* outR, int n, const VoiceSettings& s, const GlobalMod& g);
@@ -91,13 +93,15 @@ private:
     float sr = 48000;
     UnisonOsc osc[2];
     VoiceFilter filterL, filterR;
+    Formants formants;
     Adsr amp, filtEnv, modEnv;
     Lfo lfo[2];
     Rng rng;
-    OnePole noiseTone;
+    OnePole noiseTone, noiseToneR;
     float subPhase = 0;
 
     float velocity = 1, pressure = 0, random = 0;
+    bool accent = false;
     float pitch = 60, targetPitch = 60;
     float glideLeft = 0;      // samples until the glide arrives
     bool glideStart = false;  // a glide was requested; it starts at the next control update

@@ -10,9 +10,9 @@
 
 namespace wt {
 
-const double kDivBeats[kDivCount] = {32, 16, 8, 4, 3, 2, 4.0 / 3, 1.5, 1, 2.0 / 3, 0.75, 0.5, 1.0 / 3,
+const double kDivBeats[kDivCount] = {128, 64, 32, 16, 8, 4, 3, 2, 4.0 / 3, 1.5, 1, 2.0 / 3, 0.75, 0.5, 1.0 / 3,
                                      0.375, 0.25, 1.0 / 6, 0.125, 1.0 / 12, 0.0625};
-const char* const kDivNames[kDivCount] = {"8 bars", "4 bars", "2 bars", "1 bar", "1/2 D", "1/2",  "1/2 T",
+const char* const kDivNames[kDivCount] = {"32 bars", "16 bars", "8 bars", "4 bars", "2 bars", "1 bar", "1/2 D", "1/2",  "1/2 T",
                                           "1/4 D",  "1/4",    "1/4 T",  "1/8 D", "1/8",   "1/8 T", "1/16 D",
                                           "1/16",   "1/16 T", "1/32",   "1/32 T", "1/64"};
 
@@ -139,8 +139,11 @@ std::vector<ParamDef> build() {
     b.en(SubOctave, "sub.octave", "Octave", "Sub", {"-1", "-2"}, 0);
     b.pct(NoiseLevel, "noise.level", "Level", "Noise", 0);
     b.pct(NoiseColor, "noise.color", "Color", "Noise", 0.7);
+    // after the filter, noise is a click or a hat whatever the cutoff (synth kicks, percussion)
+    b.bo(NoisePostFilter, "noise.postFilter", "Post Filter", "Noise", false);
 
-    b.en(FilterType_, "filter.type", "Type", "Filter", {"LP 24", "LP 12", "BP 12", "HP 12", "Notch", "Acid"}, FltLP24);
+    b.en(FilterType_, "filter.type", "Type", "Filter", {"LP 24", "LP 12", "BP 12", "HP 12", "Notch", "Acid", "Vowel"},
+         FltLP24);
     b.exp(FilterCutoff, "filter.cutoff", "Cutoff", "Filter", 20, 20000, 6000, Unit::Hz);
     b.pct(FilterRes, "filter.res", "Resonance", "Filter", 0.1);
     b.pct(FilterDrive, "filter.drive", "Drive", "Filter", 0);
@@ -172,7 +175,7 @@ std::vector<ParamDef> build() {
         b.pw(base + 5, k("delay"), "Delay", group, 0, 5, 2, 0, Unit::Sec);
     };
     lfo(Lfo1Shape, "lfo1", "LFO 1", false, 5.0, kDiv1_4, true);
-    lfo(Lfo2Shape, "lfo2", "LFO 2", true, 1.0, 5 /* 1/2 */, false);
+    lfo(Lfo2Shape, "lfo2", "LFO 2", true, 1.0, kDiv1_2, false);
 
     for (int i = 0; i < kMacros; ++i)
         b.pct(Macro1 + i, keep("macro" + std::to_string(i + 1)), keep("Macro " + std::to_string(i + 1)), "Macros", 0);

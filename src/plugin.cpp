@@ -180,17 +180,18 @@ public:
             changes += "{\"id\":" + std::to_string(defs[i].id) + ",\"value\":" + num + ",\"text\":" +
                        jsonString(valueText(defs[i], v)) + "}";
         }
-        float ml = 0, mr = 0;
+        float ml = 0, mr = 0, gr = 0;
         int gateStep = -1, voices = 0;
         if (engine && active) {
             ml = engine->meterL.exchange(0, std::memory_order_relaxed);
             mr = engine->meterR.exchange(0, std::memory_order_relaxed);
+            gr = engine->limiterDb.exchange(0, std::memory_order_relaxed);
             gateStep = engine->gateStep.load(std::memory_order_relaxed);
             voices = engine->voiceCount.load(std::memory_order_relaxed);
         }
         std::string macros;
         for (int i = 0; i < kMacros; ++i) macros += (i ? "," : "") + jsonString(macroNames[i]);
-        std::snprintf(num, sizeof num, "{\"l\":%.4f,\"r\":%.4f}", ml, mr);
+        std::snprintf(num, sizeof num, "{\"l\":%.4f,\"r\":%.4f,\"limit\":%.2f}", ml, mr, gr);
         return "{\"changes\":[" + changes + "],\"preset\":{\"index\":" + std::to_string(presetIndex) +
                ",\"name\":" + jsonString(presetName) + ",\"category\":" + jsonString(presetCategory) +
                ",\"dirty\":" + (isDirty() ? "true" : "false") + "},\"macroNames\":[" + macros + "],\"meter\":" + num +
