@@ -64,12 +64,16 @@ std::vector<Note> pattern(const std::string& kind, int bars) {
             for (int k : kChords[b]) notes.push_back({t0, 3.95, k, 0.85f});
         } else if (kind == "fx") {
             if (bar == 0) notes.push_back({0, bars * 4.0 - 0.5, 60, 0.9f});
-        } else {  // lead: a simple anthem hook
-            const int hook[8] = {12, 7, 3, 7, 12, 15, 14, 10};
+        } else {  // lead: an anthem hook in A minor scale degrees from each chord's root, so it stays in key
+            const int scale[7] = {57, 59, 60, 62, 64, 65, 67};  // A3..G4
+            const int rootDegree[4] = {0, 5, 2, 6};              // Am F C G
+            const int hook[8] = {7, 4, 2, 4, 7, 9, 8, 6};
             const double len[8] = {0.75, 0.75, 0.5, 0.5, 0.75, 0.75, 0.5, 0.5};
             double t = t0;
             for (int i = 0; i < 8; ++i) {
-                notes.push_back({t, len[i] * 0.95, kChords[b][0] + hook[i], 0.9f});
+                int d = rootDegree[b] + hook[i] - (rootDegree[b] >= 5 ? 7 : 0);
+                int key = scale[((d % 7) + 7) % 7] + 12 * (d >= 0 ? d / 7 : -((6 - d) / 7));
+                notes.push_back({t, len[i] * 0.95, key, 0.9f});
                 t += len[i];
             }
         }

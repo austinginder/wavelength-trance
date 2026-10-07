@@ -20,6 +20,7 @@ https://wavelength.run
 - **User presets** save as JSON (`.wtpreset`) to `~/Library/Application Support/Wavelength Trance/Presets` on macOS (`%APPDATA%\Wavelength Trance\Presets` on Windows, `~/.local/share/wavelength-trance/presets` on Linux).
 - **Host integration:** every parameter is automatable with readable names and values, state saves by parameter key (presets from older versions keep loading), and CLAP preset discovery lists the factory and user presets in hosts that read it (Bitwig Studio, Wavelength).
 - **Editor:** an HTML interface in an embedded WebView (WKWebView on macOS, WebView2 on Windows).
+- **Computer-keyboard piano (standalone app):** with Caps Lock on, the keyboard plays notes in the layout DAWs use: A to ' are the white keys from C3, W E T Y U O P the black keys, Z and X shift the octave, C and V change velocity. Inside a DAW the plugin leaves the keyboard to the host.
 
 ## Build
 
@@ -40,7 +41,7 @@ To try them in a DAW, copy them to `~/Library/Audio/Plug-Ins/CLAP`, `VST3` and `
 - `build/wt-test-state` saves a randomized state, reloads it into a new instance and compares every parameter.
 - `build/wt-params` prints the parameter table as JSON (the same data the editor gets).
 - `tools/fxtest_time.cpp` and `tools/fxtest_dyn.cpp` test the effects on their own (transparency at mix 0, stability, reverb decay times, gate and pump timing, aliasing, CPU).
-- The CLAP passes [clap-validator](https://github.com/free-audio/clap-validator).
+- Validation: the CLAP passes [clap-validator](https://github.com/free-audio/clap-validator) (its two preset-discovery crawl tests deadlock inside the validator itself on any plugin that lists more than one preset; Wavelength and Bitwig read the same presets fine), the AU passes `auval -v aumu WvTr Wvln`, and the VST3 passes [pluginval](https://github.com/Tracktion/pluginval) at strictness 7 with its editor tests. pluginval's current release can't load the AU: its JUCE asks every continuous parameter for billions of value strings because clap-wrapper marks AU parameters "values have strings" (newer JUCE caps this; Logic and GarageBand rely on auval).
 
 ## Layout
 
