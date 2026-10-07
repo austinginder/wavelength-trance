@@ -146,10 +146,12 @@ void Engine::readSettings() {
     }
 
     for (int m = 0; m < kMacros; ++m) gmod.macros[m] = real(P::Macro1 + m);
+    glideRouted = false;
     for (int s = 0; s < kModSlots; ++s) {
         uint32_t base = P::MatrixBase + 3 * s;
         vs.matrix[s] = {std::clamp(integer(base), 0, SrcCount - 1), std::clamp(integer(base + 1), 0, DstCount - 1),
                         real(base + 2)};
+        if (vs.matrix[s].dst == DstGlide && vs.matrix[s].src != SrcNone) glideRouted = true;
     }
 
     bool arpOn = flag(P::ArpOn);
@@ -157,8 +159,11 @@ void Engine::readSettings() {
     arp.mode = integer(P::ArpMode_);
     arp.stepBeats = div(P::ArpDiv);
     arp.octaves = std::clamp(integer(P::ArpOctaves), 1, 4);
+    arpOctavesNow = std::clamp(arp.octaves + int(std::lround(globalDst[DstArpOctaves] * 3.0f)), 1, 4);
     arp.gate = real(P::ArpGate);
     arp.swing = real(P::ArpSwing);
+    arp.patternLength = std::clamp(integer(P::ArpPatternLength), 1, kArpSteps);
+    for (int i = 0; i < kArpSteps; ++i) arp.steps[i] = uint8_t(std::clamp(integer(P::ArpStepBase + i), 0, 2));
     if (arpOn != arp.on) {
         // switching the arp hands the held keys over between the arp and the voices
         for (auto& v : voices)
@@ -184,6 +189,7 @@ void Engine::readSettings() {
     if (arp.on) arpBuildSequence();
 
     fx.gate.on = flag(P::GateOn);
+    fx.gate.post = flag(P::GatePostFx);
     for (int i = 0; i < kGateSteps; ++i) fx.gate.steps[i] = flag(P::GateStepBase + i);
     fx.gate.numSteps = std::clamp(integer(P::GateSteps), 1, kGateSteps);
     fx.gate.stepBeats = div(P::GateDiv);
@@ -319,7 +325,7 @@ void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId) {
     if (voiceMode == ModePoly) {
         for (auto& v : voices)  // same key again: let the old one ring out
             if (v.active && !v.stolen && v.key == key) v.release();
-        float from = (vs.glide > 0.0005f && lastPitch >= 0 && (vs.glideMode == GlideAlways || anyHeld)) ? lastPitch : -1;
+        float from = (glides() && lastPitch >= 0 && (vs.glideMode == GlideAlways || anyHeld)) ? lastPitch : -1;
         allocateVoice()->start(key, channel, noteId, velocity, from, vs, gmod, ++noteCounter);
         lastPitch = float(key);
         return;
@@ -330,13 +336,13 @@ void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId) {
         if (v.active && !v.stolen) {
             if (!mono || v.order > mono->order) mono = &v;
         }
-    bool glide = vs.glide > 0.0005f && (vs.glideMode == GlideAlways || (mono && mono->held));
+    bool glide = glides() && (vs.glideMode == GlideAlways || (mono && mono->held));
     if (mono && mono->held && voiceMode == ModeLegato) {
         mono->legato(key, noteId, velocity, glide);
     } else if (mono) {
         mono->start(key, channel, noteId, velocity, glide ? mono->currentPitch() : -1.0f, vs, gmod, ++noteCounter);
     } else {
-        float from = (vs.glide > 0.0005f && vs.glideMode == GlideAlways && lastPitch >= 0) ? lastPitch : -1.0f;
+        float from = (glides() && vs.glideMode == GlideAlways && lastPitch >= 0) ? lastPitch : -1.0f;
         allocateVoice()->start(key, channel, noteId, velocity, from, vs, gmod, ++noteCounter);
     }
     lastPitch = float(key);
@@ -358,7 +364,7 @@ void Engine::voiceNoteOff(int key, int channel, int32_t noteId) {
         for (auto& h : heldKeys)
             if (!back || h.order > back->order) back = &h;
     if (back) {
-        mono->legato(back->key, back->noteId, back->velocity, vs.glide > 0.0005f);
+        mono->legato(back->key, back->noteId, back->velocity, glides());
         lastPitch = float(back->key);
     } else {
         mono->release();
@@ -402,7 +408,7 @@ void Engine::arpBuildSequence() {
     if (arp.mode != ArpPlayed)
         std::sort(base.begin(), base.end(), [](const ArpNote& a, const ArpNote& b) { return a.key < b.key; });
     arpSequence.clear();
-    for (int o = 0; o < arp.octaves; ++o)
+    for (int o = 0; o < arpOctavesNow; ++o)
         for (auto& n : base) arpSequence.push_back({n.key + 12 * o, n.velocity});
     if (arp.mode == ArpDown) std::reverse(arpSequence.begin(), arpSequence.end());
     if ((arp.mode == ArpUpDown || arp.mode == ArpDownUp) && arpSequence.size() > 2) {
@@ -422,12 +428,16 @@ void Engine::arpStep(double beat) {
         return;
     }
     const double stepLen = arp.stepBeats;
-    const double offBeat = beat + std::max(0.02, double(arp.gate)) * stepLen;
-    // legato steps (gate 1) overlap the next note slightly so mono voices glide/tie
-    if (arp.mode == ArpChord) {
-        int octave = int(arpStepCount % uint64_t(arp.octaves));
+    const float gateLen = clampf(arp.gate + globalDst[DstArpGate], 0.05f, 1.0f);
+    const double offBeat = beat + std::max(0.02, double(gateLen)) * stepLen;
+    const int step = arp.steps[arpStepCount % uint64_t(arp.patternLength)];
+    auto velocity = [&](float v) { return step == ArpStepAccent ? std::min(1.0f, v + 0.3f) : v; };
+    if (step == ArpStepRest) {
+        // a rest: nothing plays and the note order waits for the next step
+    } else if (arp.mode == ArpChord) {
+        int octave = int(arpStepCount % uint64_t(arpOctavesNow));
         for (auto& n : arpInput) {
-            voiceNoteOn(n.key + 12 * octave, 0, n.velocity, -1);
+            voiceNoteOn(n.key + 12 * octave, 0, velocity(n.velocity), -1);
             arpSounding.push_back({n.key + 12 * octave, offBeat});
         }
     } else {
@@ -437,7 +447,7 @@ void Engine::arpStep(double beat) {
         else idx = arpIndex % size;
         arpIndex = (idx + 1) % size;
         const auto& n = arpSequence[idx];
-        voiceNoteOn(n.key, 0, n.velocity, -1);
+        voiceNoteOn(n.key, 0, velocity(n.velocity), -1);
         arpSounding.push_back({n.key, offBeat});
     }
     ++arpStepCount;
@@ -520,6 +530,11 @@ void Engine::updateGlobalLfos(uint32_t n, double beat) {
         }
         globalDst[slot.dst] += slot.amount * v;
     }
+    int octaves = std::clamp(arp.octaves + int(std::lround(globalDst[DstArpOctaves] * 3.0f)), 1, 4);
+    if (octaves != arpOctavesNow) {
+        arpOctavesNow = octaves;
+        if (arp.on) arpBuildSequence();
+    }
 }
 
 void Engine::renderVoices(uint32_t offset, uint32_t n) {
@@ -597,11 +612,16 @@ void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
         double beat = beatAt(pos);
         int ni = int(n);
 
-        run(0, fx.gate.on, gate, L, R, ni, [&](float* l, float* r) {
-            gate.set(fx.gate.steps, fx.gate.numSteps, fx.gate.stepBeats, fx.gate.length, fx.gate.attack,
-                     fx.gate.release, c01(fx.gate.depth + globalDst[DstGateDepth]));
-            gate.process(l, r, ni, beat, beatsPerSample);
-        });
+        // the trance gate runs first (its echoes and reverb fill the gaps) or after the delay and reverb
+        auto runGate = [&] {
+            run(0, fx.gate.on, gate, L, R, ni, [&](float* l, float* r) {
+                gate.set(fx.gate.steps, fx.gate.numSteps, fx.gate.stepBeats,
+                         clampf(fx.gate.length + globalDst[DstGateLength], 0.05f, 1.0f), fx.gate.attack,
+                         fx.gate.release, c01(fx.gate.depth + globalDst[DstGateDepth]));
+                gate.process(l, r, ni, beat, beatsPerSample);
+            });
+        };
+        if (!fx.gate.post) runGate();
         run(1, fx.dist.on, dist, L, R, ni, [&](float* l, float* r) {
             dist.set(fx.dist.type, c01(fx.dist.drive + globalDst[DstDistDrive]), fx.dist.tone, fx.dist.mix);
             dist.process(l, r, ni);
@@ -625,6 +645,7 @@ void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
                        fx.reverb.damp, fx.reverb.lowCut, c01(fx.reverb.mix + globalDst[DstReverbMix]), fx.reverb.width);
             reverb.process(l, r, ni);
         });
+        if (fx.gate.post) runGate();
         eq.set(fx.eq.lowCut, fx.eq.lowGain, fx.eq.highGain, fx.eq.highCut);
         eq.process(L, R, ni);
         run(6, fx.pump.on, pump, L, R, ni, [&](float* l, float* r) {

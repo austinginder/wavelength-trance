@@ -10,11 +10,12 @@
   var DIV_BEATS = [32, 16, 8, 4, 3, 2, 4 / 3, 1.5, 1, 2 / 3, 0.75, 0.5, 1 / 3, 0.375, 0.25, 1 / 6, 0.125, 1 / 12, 0.0625];
   var WAVES = ['Saw', 'Square', 'Triangle', 'Sine', 'Dual Saw'];
   var SRC = ['None', 'LFO 1', 'LFO 2', 'Mod Env', 'Filter Env', 'Amp Env', 'Velocity', 'Key', 'Mod Wheel', 'Aftertouch', 'Random',
-    'Macro 1', 'Macro 2', 'Macro 3', 'Macro 4'];
+    'Macro 1', 'Macro 2', 'Macro 3', 'Macro 4', 'Release'];
   var DST = ['None', 'Pitch', 'Osc A Pitch', 'Osc B Pitch', 'Osc A Level', 'Osc B Level', 'Osc A PW', 'Osc B PW', 'Osc A Detune',
     'Osc B Detune', 'FM Amount', 'Sub Level', 'Noise Level', 'Cutoff', 'Resonance', 'Filter Drive', 'Amp', 'Pan', 'LFO 1 Rate',
-    'LFO 2 Rate', 'Env Amount', 'Delay Mix', 'Delay Feedback', 'Reverb Mix', 'Reverb Size', 'Dist Drive', 'Chorus Mix',
-    'Phaser Mix', 'Gate Depth', 'Pump Depth'];
+    'LFO 2 Rate', 'Env Amount', 'Glide', 'Amp Attack', 'Amp Decay', 'Amp Release', 'LFO 1 Depth', 'LFO 2 Depth', 'Mod Env Depth',
+    'Unison Width', 'Delay Mix', 'Delay Feedback', 'Reverb Mix', 'Reverb Size', 'Dist Drive', 'Chorus Mix', 'Phaser Mix',
+    'Gate Depth', 'Pump Depth', 'Arp Gate', 'Arp Octaves', 'Gate Length'];
 
   // ---------------------------------------------------------------- table (mirror of params.cpp)
   var defs = [];
@@ -41,7 +42,7 @@
   }
   function envTime(id, key, name, group, defSec) { pw(id, key, name, group, 0, 20, 4, defSec, 'sec'); }
 
-  lin(100, 'master.volume', 'Volume', 'Master', -48, 6, 0, 'db');
+  lin(100, 'master.volume', 'Volume', 'Master', -48, 12, -6, 'db');
   lin(101, 'master.width', 'Width', 'Master', 0, 2, 1, 'pct');
   en(200, 'voice.mode', 'Mode', 'Voice', ['Poly', 'Mono', 'Legato'], 0);
   int(201, 'voice.polyphony', 'Voices', 'Voice', 1, 16, 12);
@@ -117,13 +118,16 @@
   lin(1104, 'arp.gate', 'Gate', 'Arp', 0.05, 1, 0.5, 'pct');
   pct(1105, 'arp.swing', 'Swing', 'Arp', 0);
   bo(1106, 'arp.latch', 'Latch', 'Arp', false);
+  int(1107, 'arp.patternLength', 'Pattern', 'Arp', 1, 16, 16);
+  for (var ai = 0; ai < 16; ai++) en(1120 + ai, 'arp.step' + (ai + 1), 'Step ' + (ai + 1), 'Arp', ['Rest', 'On', 'Accent'], 1);
   bo(1200, 'gate.on', 'Gate', 'Trance Gate', false);
   en(1201, 'gate.div', 'Rate', 'Trance Gate', DIV_NAMES, 14);
   int(1202, 'gate.steps', 'Steps', 'Trance Gate', 1, 16, 16);
   lin(1203, 'gate.length', 'Length', 'Trance Gate', 0.05, 1, 0.75, 'pct');
   pw(1204, 'gate.attack', 'Attack', 'Trance Gate', 0, 0.05, 2, 0.002, 'sec');
-  pw(1205, 'gate.release', 'Release', 'Trance Gate', 0, 0.25, 2, 0.015, 'sec');
+  pw(1205, 'gate.release', 'Release', 'Trance Gate', 0, 0.25, 2, 0.005, 'sec');
   pct(1206, 'gate.depth', 'Depth', 'Trance Gate', 1);
+  bo(1207, 'gate.postFx', 'Post FX', 'Trance Gate', true);
   var PATTERN = [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1];
   for (var gi = 0; gi < 16; gi++) bo(1220 + gi, 'gate.step' + (gi + 1), 'Step ' + (gi + 1), 'Trance Gate', PATTERN[gi]);
   bo(1300, 'pump.on', 'Pump', 'Pump', false);
@@ -147,8 +151,8 @@
   bo(1700, 'delay.on', 'Delay', 'Delay', false);
   en(1701, 'delay.mode', 'Mode', 'Delay', ['Ping-Pong', 'Stereo', 'Mono'], 0);
   bo(1702, 'delay.sync', 'Sync', 'Delay', true);
-  en(1703, 'delay.divL', 'Time L', 'Delay', DIV_NAMES, 10);
-  en(1704, 'delay.divR', 'Time R', 'Delay', DIV_NAMES, 10);
+  en(1703, 'delay.divL', 'Division L', 'Delay', DIV_NAMES, 10);
+  en(1704, 'delay.divR', 'Division R', 'Delay', DIV_NAMES, 10);
   exp(1705, 'delay.timeL', 'Time L', 'Delay', 1, 2000, 375, 'ms');
   exp(1706, 'delay.timeR', 'Time R', 'Delay', 1, 2000, 375, 'ms');
   pct(1707, 'delay.feedback', 'Feedback', 'Delay', 0.4);
@@ -189,7 +193,8 @@
   function text(d, v) {
     if (d.kind === 'bool') return v >= 0.5 ? 'On' : 'Off';
     if (d.kind === 'enum') return d.labels[clamp(Math.round(v), 0, d.labels.length - 1)];
-    if (d.id === 1900 && v <= 0.0005) return 'Off';
+    if ((d.id === 1900 || d.id === 202) && v <= 0.0005) return 'Off';
+    if (d.id === 306 || d.id === 406) return (50 - 46 * v).toFixed(0) + '%';   // pulse duty
     if (d.id === 1903 && v >= 0.9995) return 'Off';
     var r = toReal(d, v);
     switch (d.unit) {
@@ -209,6 +214,7 @@
     return trim(r, 2);
   }
   function clampValue(d, v) {
+    if (typeof v === 'string' && d.labels) v = d.labels.indexOf(v);
     v = +v;
     if (!isFinite(v)) return d.def;
     v = clamp(v, d.min, d.max);
@@ -229,7 +235,7 @@
     { name: 'Supersaw Anthem', category: 'Lead', macros: ['Brightness', 'Space', 'Detune', 'Drive'],
       set: { 'oscA.unison': 7, 'oscA.detune': 0.42, 'oscB.on': 1, 'oscB.unison': 7, 'oscB.octave': 1, 'oscB.detune': 0.35, 'oscB.level': 0.55,
         'filter.cutoff': 0.88, 'reverb.on': 1, 'reverb.mix': 0.3, 'delay.on': 1, 'delay.mix': 0.22, 'ampEnv.release': 0.42,
-        'mod1.src': 11, 'mod1.dst': 13, 'mod1.amt': 0.5, 'mod2.src': 12, 'mod2.dst': 23, 'mod2.amt': 0.4 } },
+        'mod1.src': 11, 'mod1.dst': 13, 'mod1.amt': 0.5, 'mod2.src': 12, 'mod2.dst': 'Reverb Mix', 'mod2.amt': 0.4 } },
     { name: 'Euphoria Lead', category: 'Lead', macros: ['Cutoff', 'Vibrato', 'Glide', 'FX'],
       set: { 'oscA.wave': 4, 'oscA.unison': 5, 'voice.mode': 2, 'voice.glide': 0.35, 'lfo1.rate': 0.66, 'mod1.src': 1, 'mod1.dst': 1, 'mod1.amt': 0.08,
         'chorus.on': 1, 'reverb.on': 1, 'delay.on': 1 } },
@@ -249,14 +255,15 @@
       set: { 'filter.type': 5, 'filter.res': 0.82, 'filter.cutoff': 0.4, 'filter.envAmt': 0.7, 'oscA.wave': 1, 'voice.mode': 2, 'voice.glide': 0.25,
         'dist.on': 1, 'dist.type': 2, 'delay.on': 1 } },
     { name: 'Psy Arp', category: 'Arp', macros: ['', '', '', ''],
-      set: { 'arp.on': 1, 'arp.mode': 2, 'arp.octaves': 2, 'arp.gate': 0.4, 'ampEnv.sustain': 0.2, 'delay.on': 1 } },
+      set: { 'arp.on': 1, 'arp.mode': 2, 'arp.octaves': 2, 'arp.gate': 0.4, 'ampEnv.sustain': 0.2, 'delay.on': 1, 'arp.patternLength': 12,
+        'arp.step1': 'Accent', 'arp.step4': 'Rest', 'arp.step5': 'Accent', 'arp.step8': 'Rest', 'arp.step9': 'Accent', 'arp.step11': 'Rest' } },
     { name: 'Hands Up Stab', category: 'Stab', macros: ['', '', '', ''],
       set: { 'oscA.unison': 7, 'oscB.on': 1, 'oscB.semi': 7, 'ampEnv.sustain': 0, 'ampEnv.decay': 0.42, 'reverb.on': 1 } },
     { name: 'Gated Choir', category: 'Gate', macros: ['Gate', '', '', ''],
-      set: { 'gate.on': 1, 'gate.div': 14, 'ampEnv.attack': 0.3, 'oscA.wave': 2, 'oscA.unison': 5, 'reverb.on': 1, 'mod1.src': 11, 'mod1.dst': 28, 'mod1.amt': 0.8 } },
+      set: { 'gate.on': 1, 'gate.div': 14, 'ampEnv.attack': 0.3, 'oscA.wave': 2, 'oscA.unison': 5, 'reverb.on': 1, 'mod1.src': 11, 'mod1.dst': 'Gate Depth', 'mod1.amt': 0.8 } },
     { name: 'Riser Sweep', category: 'FX', macros: ['Rise', '', '', ''],
       set: { 'noise.level': 0.6, 'filter.type': 2, 'filter.res': 0.6, 'lfo1.shape': 2, 'lfo1.sync': 1, 'lfo1.div': 1, 'mod1.src': 1, 'mod1.dst': 13, 'mod1.amt': 0.9,
-        'mod2.src': 6, 'mod2.dst': 23, 'mod2.amt': 0.5, 'reverb.on': 1 } },
+        'mod2.src': 6, 'mod2.dst': 'Reverb Mix', 'mod2.amt': 0.5, 'reverb.on': 1 } },
     { name: 'Trance Piano', category: 'Keys', macros: ['', '', '', ''],
       set: { 'oscA.wave': 2, 'ampEnv.sustain': 0.25, 'ampEnv.decay': 0.55, 'filter.cutoff': 0.7, 'filter.vel': 0.5, 'reverb.on': 1 } }
   ].map(function (p, i) { p.index = i; p.factory = true; return p; });

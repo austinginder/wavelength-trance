@@ -29,7 +29,7 @@ const std::vector<std::string>& waveLabels() {
 const std::vector<std::string>& srcLabels() {
     static const std::vector<std::string> labels = {
         "None",    "LFO 1",    "LFO 2",      "Mod Env", "Filter Env", "Amp Env", "Velocity", "Key",
-        "Mod Wheel", "Aftertouch", "Random", "Macro 1", "Macro 2",    "Macro 3", "Macro 4"};
+        "Mod Wheel", "Aftertouch", "Random", "Macro 1", "Macro 2",    "Macro 3", "Macro 4", "Release"};
     return labels;
 }
 const std::vector<std::string>& dstLabels() {
@@ -37,8 +37,10 @@ const std::vector<std::string>& dstLabels() {
         "None",        "Pitch",       "Osc A Pitch",  "Osc B Pitch",  "Osc A Level",    "Osc B Level",
         "Osc A PW",    "Osc B PW",    "Osc A Detune", "Osc B Detune", "FM Amount",      "Sub Level",
         "Noise Level", "Cutoff",      "Resonance",    "Filter Drive", "Amp",            "Pan",
-        "LFO 1 Rate",  "LFO 2 Rate",  "Env Amount",   "Delay Mix",    "Delay Feedback", "Reverb Mix",
-        "Reverb Size", "Dist Drive",  "Chorus Mix",   "Phaser Mix",   "Gate Depth",     "Pump Depth"};
+        "LFO 1 Rate",  "LFO 2 Rate",  "Env Amount",   "Glide",        "Amp Attack",     "Amp Decay",
+        "Amp Release", "LFO 1 Depth", "LFO 2 Depth",  "Mod Env Depth", "Unison Width",
+        "Delay Mix",   "Delay Feedback", "Reverb Mix", "Reverb Size",  "Dist Drive",     "Chorus Mix",
+        "Phaser Mix",  "Gate Depth",  "Pump Depth",   "Arp Gate",     "Arp Octaves",    "Gate Length"};
     return labels;
 }
 
@@ -190,6 +192,11 @@ std::vector<ParamDef> build() {
     b.lin(ArpGate, "arp.gate", "Gate", "Arp", 0.05, 1, 0.5, Unit::Percent);
     b.pct(ArpSwing, "arp.swing", "Swing", "Arp", 0);
     b.bo(ArpLatch, "arp.latch", "Latch", "Arp", false);
+    // A rhythm under the note order: rests skip a step (the order waits), accents play louder.
+    b.in(ArpPatternLength, "arp.patternLength", "Pattern", "Arp", 1, kArpSteps, 16);
+    for (int i = 0; i < kArpSteps; ++i)
+        b.en(ArpStepBase + i, keep("arp.step" + std::to_string(i + 1)), keep("Step " + std::to_string(i + 1)), "Arp",
+             {"Rest", "On", "Accent"}, ArpStepOn);
 
     b.bo(GateOn, "gate.on", "Gate", "Trance Gate", false);
     b.en(GateDiv, "gate.div", "Rate", "Trance Gate", divLabels(), kDiv1_16);
@@ -198,6 +205,8 @@ std::vector<ParamDef> build() {
     b.pw(GateAttack, "gate.attack", "Attack", "Trance Gate", 0, 0.05, 2, 0.002, Unit::Sec);
     b.pw(GateRelease, "gate.release", "Release", "Trance Gate", 0, 0.25, 2, 0.005, Unit::Sec);
     b.pct(GateDepth, "gate.depth", "Depth", "Trance Gate", 1);
+    // After the delay and reverb the chop stays crisp; before them the echoes fill the gaps.
+    b.bo(GatePostFx, "gate.postFx", "Post FX", "Trance Gate", true);
     const bool pattern[kGateSteps] = {1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1};
     for (int i = 0; i < kGateSteps; ++i)
         b.bo(GateStepBase + i, keep("gate.step" + std::to_string(i + 1)), keep("Step " + std::to_string(i + 1)),
@@ -228,8 +237,8 @@ std::vector<ParamDef> build() {
     b.bo(DelayOn, "delay.on", "Delay", "Delay", false);
     b.en(DelayMode_, "delay.mode", "Mode", "Delay", {"Ping-Pong", "Stereo", "Mono"}, DelayPingPong);
     b.bo(DelaySync, "delay.sync", "Sync", "Delay", true);
-    b.en(DelayDivL, "delay.divL", "Time L", "Delay", divLabels(), kDiv1_8D);
-    b.en(DelayDivR, "delay.divR", "Time R", "Delay", divLabels(), kDiv1_8D);
+    b.en(DelayDivL, "delay.divL", "Division L", "Delay", divLabels(), kDiv1_8D);
+    b.en(DelayDivR, "delay.divR", "Division R", "Delay", divLabels(), kDiv1_8D);
     b.exp(DelayTimeL, "delay.timeL", "Time L", "Delay", 1, 2000, 375, Unit::Ms);
     b.exp(DelayTimeR, "delay.timeR", "Time R", "Delay", 1, 2000, 375, Unit::Ms);
     b.pct(DelayFeedback, "delay.feedback", "Feedback", "Delay", 0.4);
@@ -284,7 +293,12 @@ std::string fmt(const char* f, double v) {
 }
 
 std::string trimNumber(double v, int maxDecimals) {
-    // 3 significant figures, up to maxDecimals decimals
+    // 3 significant figures, up to maxDecimals decimals. Round first, so 99.996 prints as "100", not
+    // "100.0" (a text that parses back must print the same again).
+    if (v != 0.0) {
+        double mag = std::pow(10.0, std::floor(std::log10(std::fabs(v))) - 2.0);
+        v = std::round(v / mag) * mag;
+    }
     double a = std::fabs(v);
     int dec = a >= 100 ? 0 : a >= 10 ? 1 : 2;
     dec = std::min(dec, maxDecimals);
@@ -340,17 +354,23 @@ std::string valueText(const ParamDef& d, double v) {
         int i = std::clamp(int(std::lround(v)), 0, int(d.labels.size()) - 1);
         return d.labels.empty() ? std::to_string(i) : d.labels[i];
     }
-    if ((d.id == P::EqLowCut || d.id == P::VoiceGlide) && v <= 0.0005) return "Off";
-    if (d.id == P::EqHighCut && v >= 0.9995) return "Off";
+    if (d.id == P::VoiceGlide && toReal(d, v) < 0.0005) return "Off";  // under half a millisecond
+    if (d.id == P::OscAPW || d.id == P::OscBPW) return fmt("%.0f%%", 50.0 - 46.0 * v);  // pulse duty
     double r = toReal(d, v);
+    if (r != 0.0 && (d.unit == Unit::Hz || d.unit == Unit::Sec || d.unit == Unit::Ms)) {
+        // round to 3 significant figures before picking Hz/kHz or ms/s, so the text reads back the same
+        double mag = std::pow(10.0, std::floor(std::log10(std::fabs(r))) - 2.0);
+        r = std::round(r / mag) * mag;
+    }
+    // the EQ cuts read "Off" at their end stops (judged on the rounded value, so the text reads back)
+    if (d.id == P::EqLowCut && r <= 10.0) return "Off";
+    if (d.id == P::EqHighCut && r >= 21950.0) return "Off";
     switch (d.unit) {
         case Unit::Percent: return fmt("%.0f%%", r * 100);
         case Unit::Bipolar: return fmt("%+.0f%%", r * 100);
         case Unit::Db: return fmt("%+.1f dB", r);
         case Unit::Hz: return r >= 1000 ? trimNumber(r / 1000, 2) + " kHz" : trimNumber(r, 2) + " Hz";
-        case Unit::Sec:
-            if (r < 0.001) return fmt("%.2f ms", r * 1000);
-            return r < 1 ? trimNumber(r * 1000, 1) + " ms" : trimNumber(r, 2) + " s";
+        case Unit::Sec: return r < 1 ? trimNumber(r * 1000, 2) + " ms" : trimNumber(r, 2) + " s";
         case Unit::Ms: return r >= 1000 ? trimNumber(r / 1000, 2) + " s" : trimNumber(r, 1) + " ms";
         case Unit::Semi: return fmt("%+.0f st", r);
         case Unit::Cents: return fmt("%+.0f ct", r);
@@ -372,6 +392,12 @@ bool textToValue(const ParamDef& d, const std::string& text, double& out) {
     if (d.kind == Kind::Enum) {
         for (size_t i = 0; i < d.labels.size(); ++i)
             if (d.labels[i] == text) return out = double(i), true;
+    }
+    if (d.id == P::OscAPW || d.id == P::OscBPW) {  // typed as a pulse duty, 50% (square) .. 4%
+        char* e = nullptr;
+        double duty = std::strtod(text.c_str(), &e);
+        if (e == text.c_str()) return false;
+        return out = clampValue(d, (50.0 - duty) / 46.0), true;
     }
     if (text == "Off") {  // the display text of glide and the EQ cuts at their end stops
         if (d.id == P::VoiceGlide || d.id == P::EqLowCut) return out = d.min, true;

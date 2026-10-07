@@ -99,6 +99,9 @@ private:
 
     float velocity = 1, pressure = 0, random = 0;
     float pitch = 60, targetPitch = 60;
+    float glideLeft = 0;      // samples until the glide arrives
+    bool glideStart = false;  // a glide was requested; it starts at the next control update
+    float releaseAge = 0;     // seconds since note-off, for the Release source
     float driftSemis = 0, driftCutoff = 0;
     float noteAge = 0;  // seconds since start, for LFO fade-in
     float fadeGain = 1, fadeStep = 0;

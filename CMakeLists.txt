@@ -105,6 +105,18 @@ make_clapfirst_plugins(
   STANDALONE_CONFIGURATIONS
     standalone "${WT_PLUGIN_NAME}" "${WT_PLUGIN_ID}")
 
+# clap-wrapper copies the AU's real Info.plist (with its AudioComponents entry) into the bundle only
+# when the AU relinks, but every CMake configure rewrites the bundle's plist with a plain default. Copy
+# it on every build so a reconfigure can't leave an AU that macOS doesn't see.
+if (APPLE)
+  add_custom_target(wt_auv2_plist ALL
+    COMMAND ${CMAKE_COMMAND} -E copy
+      ${CMAKE_BINARY_DIR}/wavelength-trance_auv2-build-helper-output/auv2_Info.plist
+      "$<TARGET_BUNDLE_CONTENT_DIR:wavelength-trance_auv2>/Info.plist"
+    DEPENDS wavelength-trance_auv2
+    COMMENT "Refreshing the AU's Info.plist")
+endif()
+
 # Tools: offline renderer (drives the CLAP in-process) and the parameter table as JSON.
 add_executable(wt-render tools/render.cpp)
 target_link_libraries(wt-render PRIVATE wt_impl)
@@ -116,3 +128,6 @@ target_link_libraries(wt-params PRIVATE wt_core)
 # Tests
 add_executable(wt-test-state tests/state_roundtrip.cpp)
 target_link_libraries(wt-test-state PRIVATE wt_impl)
+
+add_executable(wt-test-text tests/text_roundtrip.cpp)
+target_link_libraries(wt-test-text PRIVATE wt_core)

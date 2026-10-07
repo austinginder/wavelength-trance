@@ -102,9 +102,12 @@ struct Delay {
 
                 float wl, wr, inL, inR;
                 if (curMode == DelayPingPong) {
-                    // feedback on every hop, so each echo is quieter than the one before (L, R, L, ...)
-                    inL = loop(hpL, lpL, 0.5f * (xl + xr) + g * oR);
-                    inR = undenorm(g * oL);
+                    // Each hop loses sqrt(feedback), so every echo is quieter than the one before while a
+                    // full L-R round trip loses the feedback amount (the stereo mode's decay per line).
+                    // It also halves the left lean of alternating echoes compared with a full loss per hop.
+                    const float hop = std::sqrt(std::max(g, 0.0f));
+                    inL = loop(hpL, lpL, 0.5f * (xl + xr) + hop * oR);
+                    inR = undenorm(hop * oL);
                     wl = oL;
                     wr = oR;
                 } else if (curMode == DelayStereo) {

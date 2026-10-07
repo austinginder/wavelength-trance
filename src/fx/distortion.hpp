@@ -115,10 +115,10 @@ inline float distShape(int type, float x, float bias, float tanhBias) {
 // the input, so hotter material comes out quieter than it went in at high drive and quieter
 // material louder. Crush keeps its level by itself and gets none.
 constexpr float kDistCompDb[5][9] = {
-    {0.12f, -4.21f, -8.27f, -11.71f, -14.11f, -15.39f, -16.02f, -16.36f, -16.55f},  // Soft
-    {0.02f, -4.48f, -8.98f, -13.17f, -15.02f, -15.83f, -16.26f, -16.49f, -16.62f},  // Hard
-    {0.28f, -3.87f, -7.75f, -11.16f, -13.74f, -15.24f, -15.96f, -16.33f, -16.54f},  // Tube
-    {-3.77f, -6.63f, -9.37f, -11.83f, -13.76f, -14.65f, -13.86f, -13.47f, -13.91f},  // Fold
+    {0.11f, -4.22f, -8.28f, -11.72f, -14.12f, -15.41f, -16.04f, -16.37f, -16.56f},  // Soft
+    {-0.26f, -4.51f, -8.77f, -12.93f, -14.94f, -15.78f, -16.21f, -16.44f, -16.57f},  // Hard
+    {-5.45f, -9.14f, -12.23f, -14.45f, -15.64f, -16.16f, -16.43f, -16.57f, -16.65f},  // Tube
+    {-3.77f, -6.64f, -9.37f, -11.84f, -13.77f, -14.66f, -13.88f, -13.48f, -13.91f},  // Fold
     {0, 0, 0, 0, 0, 0, 0, 0, 0},                                                    // Crush
 };
 
@@ -182,7 +182,8 @@ struct Distortion {
         Downsampler2x down;
         HalfbandAllpass align;
         Crusher crush;
-        DcBlocker dc;
+        Svf dc;               // 25 Hz high-pass: removes DC and the bias that follows note envelopes
+        SvfMix pre, post;     // per-type voicing around the shaper
         SvfMix tone;
         void reset() {
             up.reset();
@@ -190,6 +191,8 @@ struct Distortion {
             align.reset();
             crush.reset();
             dc.reset();
+            pre.reset();
+            post.reset();
             tone.reset();
         }
     };
@@ -208,7 +211,7 @@ struct Distortion {
         mix.setTime(0.01f, sr);
         tone.setTime(0.02f, sr / kSub);
         fadeStep = 1.0f / (kFadeSec * sr);
-        for (Channel& c : ch) c.dc.setSampleRate(sr);
+        for (Channel& c : ch) c.dc.set(25.0f, 0.7071f, sr);
         reset();
     }
 
@@ -231,7 +234,11 @@ struct Distortion {
             tone.reset(tone.target);
             mix.reset(mix.target);
             cur = distParams(type, drive.value);
-            for (Channel& c : ch) c.tone.jump(toneCoefs(tone.value, sr));
+            for (Channel& c : ch) {
+                c.tone.jump(toneCoefs(tone.value, sr));
+                c.pre.jump(preCoefs(type, sr));
+                c.post.jump(postCoefs(type, sr));
+            }
             fresh = false;
         }
     }
@@ -265,7 +272,7 @@ struct Distortion {
                     float wetOs = 0, wetCr = 0;
                     if (osCur || osPrev) {
                         float e, o;
-                        s.up.process(x, e, o);
+                        s.up.process(s.pre.idle() ? x : s.pre.process(x), e, o);
                         if (osCur && osPrev) {
                             e = lerp(shape(prevType, prev, e), shape(type, cur, e), f);
                             o = lerp(shape(prevType, prev, o), shape(type, cur, o), f);
@@ -276,6 +283,7 @@ struct Distortion {
                             o = shape(t, p, o);
                         }
                         wetOs = s.down.process(e, o);
+                        if (!s.post.idle()) wetOs = s.post.process(wetOs);
                     }
                     if (crCur || crPrev) {
                         // Crush works on the aligned dry signal, so every type shares one phase.
@@ -286,7 +294,7 @@ struct Distortion {
                     if (!fading) wet = osCur ? wetOs : wetCr;
                     else if (osCur && osPrev) wet = wetOs;
                     else wet = osCur ? lerp(wetCr, wetOs, f) : lerp(wetOs, wetCr, f);
-                    wet = s.dc.process(wet);
+                    wet = s.dc.highpass(wet);
                     if (!s.tone.idle()) wet = s.tone.process(wet);
                     io[c][i] = dry + (wet - dry) * mix.value;
                 }
@@ -294,7 +302,8 @@ struct Distortion {
         }
         // A non-finite input poisons the filter states for good; start them over.
         for (Channel& c : ch)
-            if (!std::isfinite(c.align.y1[0] + c.up.br.y1[0] + c.down.br.y1[0] + c.dc.y1 + c.tone.ic2))
+            if (!std::isfinite(c.align.y1[0] + c.up.br.y1[0] + c.down.br.y1[0] + c.dc.ic1 + c.tone.ic2 +
+                               c.pre.ic2 + c.post.ic2))
                 c.reset();
     }
 
@@ -309,13 +318,32 @@ struct Distortion {
         fade = 0;
         prev = cur;
         cur = distParams(type, drive.value);
+        const int fadeSamples = std::max(1, int(kFadeSec * sr));
         for (Channel& c : ch) {
+            if (c.pre.idle()) c.pre.reset();  // an idle filter's state is stale
+            if (c.post.idle()) c.post.reset();
+            c.pre.glide(preCoefs(type, sr), fadeSamples);
+            c.post.glide(postCoefs(type, sr), fadeSamples);
             if (prevType == DistCrush) {  // the oversampled path sat idle: drop its stale state
                 c.up.reset();
                 c.down.reset();
             }
             if (type == DistCrush) c.crush.reset();
         }
+    }
+
+    // Voicing, so the types differ in more than their curve: Hard emphasises the highs into the
+    // clipper and gives half back (a bright, biting fuzz); Tube drives the lows harder and rounds off
+    // the top (fat and warm, with its even harmonics). Soft and Fold are left as they are.
+    static SvfMix::Coefs preCoefs(int t, float sampleRate) {
+        if (t == DistHard) return SvfMix::highShelf(1500.0f, 10.0f, sampleRate);
+        if (t == DistTube) return SvfMix::lowShelf(220.0f, 8.0f, sampleRate);
+        return SvfMix::highShelf(1500.0f, 0.0f, sampleRate);
+    }
+    static SvfMix::Coefs postCoefs(int t, float sampleRate) {
+        if (t == DistHard) return SvfMix::highShelf(1500.0f, -5.0f, sampleRate);
+        if (t == DistTube) return SvfMix::highShelf(3000.0f, -7.0f, sampleRate);
+        return SvfMix::highShelf(1500.0f, 0.0f, sampleRate);
     }
 
     // Tone: below 0.5 a Butterworth low-pass sweeping 1.2 -> 20 kHz that fades into the unfiltered

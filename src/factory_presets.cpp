@@ -28,7 +28,7 @@ V mod(int slot, const char* src, const char* dst, double amount) {
 }
 
 // The usual macro set: 1 brightness, 2 space (reverb + delay sends).
-V brightSpace(int firstSlot, double cutoffAmt = 0.3) {
+V brightSpace(int firstSlot, double cutoffAmt = 0.4) {
     return mod(firstSlot, "Macro 1", "Cutoff", cutoffAmt) + mod(firstSlot + 1, "Macro 2", "Reverb Mix", 0.4) +
            mod(firstSlot + 2, "Macro 2", "Delay Mix", 0.3);
 }
@@ -100,14 +100,15 @@ std::vector<FactoryPresetDef> build() {
                      fenv(0, 0.4, 0.5, 0.4) + amp(0.003, 0.5, 0.9, 0.35) + vibrato(4) +
                      pingPong("1/8 D", 0.35, 0.22, 0.35) + hall(0.75, 3.5, 0.2) + brightSpace(1) +
                      mod(5, "Macro 3", "Osc A Detune", 0.5) + mod(6, "Macro 3", "Osc B Detune", 0.5) +
-                     mod(7, "Macro 4", "Filter Drive", 0.7)});
+                     mod(7, "Macro 4", "Filter Drive", 0.7) + mod(8, "Mod Wheel", "LFO 1 Depth", 2.0)});
 
     p.push_back({"Euphoria Lead", "Lead", {"Brightness", "Space", "Detune", "Octave Layer"},
                  supersaw("oscA", 9, 0.5, 0.8, 1.0) + V{{"oscB.on", "On"}, {"oscB.wave", "Square"}, {"oscB.unison", 3.0},
                                                        {"oscB.octave", 1.0}, {"oscB.level", 0.22}, {"oscB.pw", 0.2}} +
                      filter("LP 12", 9000, 0.1, 0.1, 0.3) + amp(0.004, 0.6, 0.85, 0.45) + vibrato(4, 5.2, 0.4, 0.08) +
                      stereoDelay("1/8 D", "1/4", 0.4, 0.25, 0.4) + hall(0.85, 5.0, 0.28) + brightSpace(1) +
-                     mod(5, "Macro 3", "Osc A Detune", 0.45) + mod(6, "Macro 4", "Osc B Level", 0.5)});
+                     mod(5, "Macro 3", "Osc A Detune", 0.45) + mod(6, "Macro 4", "Osc B Level", 0.3) +
+                     mod(7, "Mod Wheel", "LFO 1 Depth", 2.0) + mod(8, "Aftertouch", "Cutoff", 0.2)});
 
     p.push_back({"Hoover Lead", "Lead", {"Brightness", "Space", "Swoop", "Grit"},
                  V{{"oscA.wave", "Dual Saw"}, {"oscA.unison", 5.0}, {"oscA.detune", 0.55}, {"oscA.blend", 0.8},
@@ -116,18 +117,21 @@ std::vector<FactoryPresetDef> build() {
                      mono("Legato", 0.12, "Always") + filter("LP 24", 3500, 0.15, 0, 0.3, 0.3) +
                      amp(0.005, 0.4, 0.9, 0.3) + menv(0, 0.25, 0, 0.2) +
                      V{{"lfo1.shape", "Triangle"}, {"lfo1.sync", "Off"}, {"lfo1.rate", 0.7}, {"lfo1.retrig", "On"}} +
-                     mod(4, "LFO 1", "Osc A PW", 0.5) + mod(5, "LFO 1", "Osc B PW", 0.45) +
-                     mod(6, "Mod Env", "Pitch", -0.35) + chorus(0.6, 0.6, 0.45) + hall(0.7, 2.5, 0.18) +
-                     brightSpace(1) + mod(7, "Macro 3", "Pitch", 0) + mod(8, "Macro 4", "Filter Drive", 0.6)});
+                     mod(3, "LFO 1", "Osc A PW", 0.5) + mod(4, "LFO 1", "Osc B PW", 0.45) +
+                     mod(5, "Mod Env", "Pitch", -0.35) + chorus(0.6, 0.6, 0.45) + hall(0.7, 2.5, 0.18) +
+                     mod(1, "Macro 1", "Cutoff", 0.3) + mod(2, "Macro 2", "Reverb Mix", 0.4) +
+                     mod(6, "Macro 3", "Mod Env Depth", 1.5) + mod(7, "Macro 4", "Filter Drive", 0.6) +
+                     mod(8, "Release", "Pitch", -0.45)});  // the classic dive when the key lets go
 
     p.push_back({"Mono Saw Lead", "Lead", {"Brightness", "Space", "Resonance", "Drive"},
                  supersaw("oscA", 3, 0.2, 0.5, 0.5) +
                      V{{"oscB.on", "On"}, {"oscB.wave", "Saw"}, {"oscB.fine", 8.0}, {"oscB.level", 0.7},
-                       {"sub.level", 0.25}, {"sub.wave", "Square"}} +
+                       {"sub.level", 0.08}} +
                      mono("Legato", 0.07) + filter("LP 24", 2600, 0.3, 0.25, 0.4, 0.25) + fenv(0, 0.35, 0.4, 0.3) +
                      amp(0.002, 0.4, 0.9, 0.2) + vibrato(4, 5.8, 0.4, 0.1) + pingPong("1/8 D", 0.3, 0.2, 0.5) +
                      hall(0.6, 2.2, 0.15) + brightSpace(1) + mod(5, "Macro 3", "Resonance", 0.5) +
-                     mod(6, "Macro 4", "Filter Drive", 0.7)});
+                     mod(6, "Macro 4", "Filter Drive", 0.7) + mod(7, "Mod Wheel", "LFO 1 Depth", 2.0) +
+                     mod(8, "Aftertouch", "Cutoff", 0.25)});
 
     p.push_back({"Psy Lead", "Lead", {"Brightness", "Space", "FM", "Grit"},
                  V{{"oscA.wave", "Sine"}, {"oscA.octave", 1.0}, {"oscA.level", 0.0}, {"oscB.on", "On"},
@@ -136,7 +140,10 @@ std::vector<FactoryPresetDef> build() {
                      amp(0.001, 0.3, 0.85, 0.15) + menv(0, 0.18, 0.2, 0.2) + mod(4, "Mod Env", "FM Amount", 0.5) +
                      pingPong("1/8 D", 0.4, 0.22, 0.4) + V{{"dist.on", "On"}, {"dist.type", "Tube"}, {"dist.drive", 0.3},
                                                            {"dist.mix", 0.6}} +
-                     brightSpace(1) + mod(5, "Macro 3", "FM Amount", 0.4) + mod(6, "Macro 4", "Dist Drive", 0.5)});
+                     brightSpace(1) + mod(5, "Macro 3", "FM Amount", 0.4) + mod(6, "Macro 4", "Dist Drive", 0.5) +
+                     V{{"lfo2.shape", "Triangle"}, {"lfo2.sync", "On"}, {"lfo2.div", "1/2"}, {"lfo2.retrig", "Off"},
+                       {"filter.key", 0.1}, {"eq.highGain", -3.0}} +
+                     mod(7, "LFO 2", "FM Amount", 0.12) + mod(8, "LFO 2", "Cutoff", 0.06)});
 
     p.push_back({"Plucky Lead", "Lead", {"Brightness", "Space", "Detune", "Snap"},
                  supersaw("oscA", 7, 0.3, 0.6, 0.8) + V{{"oscA.retrig", "On"}} +
@@ -145,30 +152,33 @@ std::vector<FactoryPresetDef> build() {
                      mod(4, "Macro 3", "Osc A Detune", 0.5) + mod(5, "Macro 4", "Env Amount", 0.35)});
 
     p.push_back({"Siren Square", "Lead", {"Brightness", "Space", "PWM", "Octave"},
-                 V{{"oscA.wave", "Square"}, {"oscA.pw", 0.1}, {"oscA.unison", 3.0}, {"oscA.detune", 0.15},
+                 V{{"oscA.wave", "Square"}, {"oscA.pw", 0.35}, {"oscA.unison", 3.0}, {"oscA.detune", 0.15},
                    {"oscB.on", "On"}, {"oscB.wave", "Square"}, {"oscB.octave", 1.0}, {"oscB.level", 0.4},
                    {"oscB.pw", 0.3}} +
-                     mono("Legato", 0.05) + filter("LP 12", 5000, 0.2, 0, 0.3) + amp(0.003, 0.5, 0.9, 0.3) +
+                     mono("Legato", 0.05) + filter("LP 12", 1800, 0.2, 0.25, 0.3) + fenv(0, 0.3, 0.5, 0.3) +
+                     amp(0.003, 0.5, 0.9, 0.3) +
                      V{{"lfo2.shape", "Sine"}, {"lfo2.sync", "Off"}, {"lfo2.rate", 0.5}, {"lfo2.retrig", "Off"}} +
-                     mod(4, "LFO 2", "Osc A PW", 0.3) + vibrato(5, 5.5, 0.3, 0.08) + pingPong("1/8 D", 0.35, 0.22) +
+                     mod(4, "LFO 2", "Osc A PW", 0.25) + vibrato(5, 5.5, 0.3, 0.08) + pingPong("1/8 D", 0.35, 0.22) +
                      hall(0.6, 2.5, 0.18) + brightSpace(1) + mod(6, "Macro 3", "Osc A PW", 0.6) +
-                     mod(7, "Macro 4", "Osc B Level", 0.5)});
+                     mod(7, "Macro 4", "Osc B Level", 0.5) + mod(8, "Mod Wheel", "LFO 1 Depth", 2.0)});
 
     p.push_back({"Vox Lead", "Lead", {"Formant", "Space", "Breath", "Motion"},
                  supersaw("oscA", 3, 0.2, 0.5, 0.6) + V{{"noise.level", 0.08}, {"noise.color", 0.5}} +
                      filter("BP 12", 1100, 0.55, 0, 0.6) + amp(0.02, 0.5, 0.9, 0.4) + vibrato(4, 5.0, 0.3, 0.1) +
                      V{{"lfo2.shape", "Smooth"}, {"lfo2.sync", "Off"}, {"lfo2.rate", 1.5}, {"lfo2.retrig", "Off"}} +
                      mod(5, "LFO 2", "Cutoff", 0.06) + chorus(0.5, 0.5, 0.4) + hall(0.8, 3.5, 0.3) +
-                     brightSpace(1, 0.15) + mod(6, "Macro 3", "Noise Level", 0.3) + mod(7, "Macro 4", "Cutoff", 0)});
+                     brightSpace(1, 0.15) + mod(6, "Macro 3", "Noise Level", 0.3) + mod(7, "Macro 4", "LFO 2 Depth", 2.5) +
+                     mod(8, "Mod Wheel", "LFO 1 Depth", 2.0)});
 
-    p.push_back({"Stadium Lead", "Lead", {"Brightness", "Space", "Width", "Drive"},
+    p.push_back({"Stadium Lead", "Lead", {"Brightness", "Space", "Detune", "Drive"},
                  supersaw("oscA", 9, 0.6, 0.85, 1.0) + supersaw("oscB", 9, 0.45, 0.7, 1.0) +
                      V{{"oscB.octave", -1.0}, {"oscB.level", 0.5}} + filter("LP 24", 6500, 0.1, 0.1, 0.3) +
                      amp(0.005, 0.6, 0.9, 0.5) + vibrato(4, 5.3, 0.45, 0.08) +
                      V{{"dist.on", "On"}, {"dist.type", "Soft"}, {"dist.drive", 0.2}, {"dist.tone", 0.6},
                        {"dist.mix", 0.35}} +
                      pingPong("1/8 D", 0.35, 0.25, 0.35) + hall(0.9, 6.0, 0.3) + V{{"eq.highGain", 2.0}} +
-                     brightSpace(1) + mod(5, "Macro 3", "Osc B Detune", 0.4) + mod(6, "Macro 4", "Dist Drive", 0.5)});
+                     brightSpace(1) + mod(5, "Macro 3", "Osc B Detune", 0.4) + mod(6, "Macro 4", "Dist Drive", 0.5) +
+                     mod(7, "Mod Wheel", "LFO 1 Depth", 2.0)});
 
     // Plucks ----------------------------------------------------------------------------------
     p.push_back({"Classic Trance Pluck", "Pluck", {"Brightness", "Space", "Resonance", "Detune"},
@@ -232,12 +242,13 @@ std::vector<FactoryPresetDef> build() {
                      V{{"voice.polyphony", 10.0}}});
 
     p.push_back({"Trance Strings", "Pad", {"Brightness", "Space", "Ensemble", "Attack"},
-                 supersaw("oscA", 5, 0.25, 0.6, 0.55) +
+                 supersaw("oscA", 5, 0.25, 0.6, 0.45) +
                      V{{"oscB.on", "On"}, {"oscB.wave", "Saw"}, {"oscB.fine", -12.0}, {"oscB.unison", 3.0},
-                       {"oscB.detune", 0.2}, {"oscB.level", 0.6}} +
+                       {"oscB.detune", 0.2}, {"oscB.level", 0.6}, {"oscB.width", 0.4}} +
                      filter("LP 12", 2200, 0.05, 0, 0.3) + amp(0.35, 1.0, 1.0, 1.2) + vibrato(4, 5.0, 0.6, 0.06) +
-                     chorus(0.3, 0.7, 0.5) + hall(0.85, 5.0, 0.3) + brightSpace(1) +
-                     mod(5, "Macro 3", "Chorus Mix", 0.5) + mod(6, "Macro 4", "Amp", 0)});
+                     chorus(0.3, 0.6, 0.35) + hall(0.85, 5.0, 0.3) + brightSpace(1) +
+                     mod(5, "Macro 3", "Chorus Mix", 0.5) + mod(6, "Macro 4", "Amp Attack", 0.5) +
+                     mod(7, "Mod Wheel", "LFO 1 Depth", 2.0)});
 
     p.push_back({"Angel Choir", "Pad", {"Formant", "Space", "Air", "Motion"},
                  supersaw("oscA", 5, 0.3, 0.6, 0.8) +
@@ -247,7 +258,7 @@ std::vector<FactoryPresetDef> build() {
                      V{{"lfo2.shape", "Smooth"}, {"lfo2.sync", "Off"}, {"lfo2.rate", 0.2}, {"lfo2.retrig", "Off"}} +
                      mod(4, "LFO 2", "Cutoff", 0.1) + vibrato(5, 4.8, 0.5, 0.06) + chorus(0.25, 0.6, 0.45) +
                      hall(0.9, 7.0, 0.45) + brightSpace(1, 0.15) + mod(6, "Macro 3", "Noise Level", 0.3) +
-                     mod(7, "Macro 4", "Resonance", 0.3)});
+                     mod(7, "Macro 4", "Resonance", 0.3) + mod(8, "Mod Wheel", "LFO 1 Depth", 2.0)});
 
     p.push_back({"Sky Pad", "Pad", {"Brightness", "Space", "Air", "Phase"},
                  supersaw("oscA", 7, 0.35, 0.7, 1.0) + V{{"noise.level", 0.15}, {"noise.color", 0.6}} +
@@ -267,7 +278,7 @@ std::vector<FactoryPresetDef> build() {
                      mod(5, "Macro 3", "Osc B PW", 0.5) + mod(6, "Macro 4", "Osc A Detune", 0.4)});
 
     p.push_back({"Midnight Pad", "Pad", {"Brightness", "Space", "Sub", "Resonance"},
-                 supersaw("oscA", 5, 0.3, 0.6, 0.9) + V{{"sub.level", 0.3}} + filter("LP 24", 500, 0.3, 0.1, 0.3) +
+                 supersaw("oscA", 5, 0.3, 0.6, 0.9) + V{{"sub.level", 0.15}} + filter("LP 24", 500, 0.3, 0.1, 0.3) +
                      fenv(1.0, 2.0, 0.5, 1.5) + amp(0.8, 1.0, 1.0, 2.0) +
                      V{{"lfo2.shape", "Sine"}, {"lfo2.sync", "On"}, {"lfo2.div", "2 bars"}, {"lfo2.retrig", "Off"}} +
                      mod(4, "LFO 2", "Cutoff", 0.06) + hall(0.85, 6.0, 0.35, 0.6) + brightSpace(1, 0.4) +
@@ -290,25 +301,25 @@ std::vector<FactoryPresetDef> build() {
 
     p.push_back({"Rolling Bass", "Bass", {"Brightness", "Punch", "Sub", "Grit"},
                  V{{"oscA.retrig", "On"}, {"oscA.level", 1.0}, {"sub.level", 0.7}} + mono("Mono", 0) +
-                     filter("LP 24", 380, 0.25, 0.45, 0.3) + fenv(0, 0.09, 0, 0.05) + amp(0.001, 0.16, 0, 0.03) +
+                     filter("LP 24", 380, 0.25, 0.45, 0.3) + fenv(0, 0.11, 0, 0.05) + amp(0.001, 0.25, 0.35, 0.012) +
                      V{{"dist.on", "On"}, {"dist.type", "Soft"}, {"dist.drive", 0.2}, {"dist.mix", 0.6},
                        {"eq.lowCut", 30.0}} +
                      mod(1, "Macro 1", "Cutoff", 0.3) + mod(2, "Macro 2", "Env Amount", 0.3) +
                      mod(3, "Macro 3", "Sub Level", 0.4) + mod(4, "Macro 4", "Dist Drive", 0.5)});
 
-    p.push_back({"Sub Bass", "Bass", {"Harmonics", "Punch", "Octave", "Drive"},
+    p.push_back({"Sub Bass", "Bass", {"Harmonics", "Warmth", "Drive", "Glide"},
                  V{{"oscA.wave", "Sine"}, {"oscA.level", 0.9}, {"oscA.retrig", "On"}, {"oscB.on", "On"},
                    {"oscB.wave", "Triangle"}, {"oscB.level", 0.3}} +
                      mono("Mono", 0) + filter("LP 24", 400, 0.0, 0, 0) + amp(0.003, 0.3, 1.0, 0.1) +
-                     mod(1, "Macro 1", "Osc B Level", 0.5) + mod(2, "Macro 2", "Amp", 0) +
-                     mod(3, "Macro 3", "Osc A Pitch", 0) + mod(4, "Macro 4", "Filter Drive", 0.5)});
+                     mod(1, "Macro 1", "Osc B Level", 0.5) + mod(2, "Macro 2", "Cutoff", 0.25) +
+                     mod(3, "Macro 3", "Filter Drive", 0.5) + mod(4, "Macro 4", "Glide", 0.3)});
 
-    p.push_back({"Reese Bass", "Bass", {"Brightness", "Width", "Detune", "Grit"},
+    p.push_back({"Reese Bass", "Bass", {"Brightness", "Resonance", "Detune", "Grit"},
                  V{{"oscA.fine", -14.0}, {"oscB.on", "On"}, {"oscB.wave", "Saw"}, {"oscB.fine", 14.0},
                    {"oscB.level", 0.9}, {"sub.level", 0.3}} +
                      mono("Legato", 0.03) + filter("LP 24", 900, 0.15, 0, 0.2) + amp(0.003, 0.3, 1.0, 0.12) +
                      V{{"dist.on", "On"}, {"dist.type", "Tube"}, {"dist.drive", 0.3}, {"dist.mix", 0.5}} +
-                     mod(1, "Macro 1", "Cutoff", 0.3) + mod(2, "Macro 2", "Pan", 0) +
+                     mod(1, "Macro 1", "Cutoff", 0.3) + mod(2, "Macro 2", "Resonance", 0.4) +
                      mod(3, "Macro 3", "Osc B Pitch", 0.15) + mod(4, "Macro 4", "Dist Drive", 0.5)});
 
     p.push_back({"Driven Bass", "Bass", {"Brightness", "Punch", "Sub", "Drive"},
@@ -325,7 +336,7 @@ std::vector<FactoryPresetDef> build() {
                  supersaw("oscA", 3, 0.2, 0.5, 0.3) + V{{"sub.level", 0.5}} + mono("Legato", 0.06) +
                      filter("LP 24", 1200, 0.15, 0.15, 0.3) + fenv(0, 0.3, 0.5, 0.2) + amp(0.002, 0.4, 0.9, 0.2) +
                      V{{"eq.lowCut", 30.0}} + mod(1, "Macro 1", "Cutoff", 0.3) + mod(2, "Macro 2", "Reverb Mix", 0.3) +
-                     mod(3, "Macro 3", "Sub Level", 0.4) + mod(4, "Macro 4", "Pitch", 0) + hall(0.5, 1.5, 0.0)});
+                     mod(3, "Macro 3", "Sub Level", 0.4) + mod(4, "Macro 4", "Glide", 0.3) + hall(0.5, 1.5, 0.0)});
 
     // Acid ------------------------------------------------------------------------------------
     auto acidCore = [](const char* wave, double cutoff, double res, double env, double drive) {
@@ -354,7 +365,7 @@ std::vector<FactoryPresetDef> build() {
                  acidCore("Saw", 300, 0.8, 0.4, 0.3) +
                      V{{"lfo2.shape", "Triangle"}, {"lfo2.sync", "On"}, {"lfo2.div", "2 bars"}, {"lfo2.retrig", "Off"}} +
                      mod(2, "LFO 2", "Cutoff", 0.2) + mod(3, "Macro 1", "Cutoff", 0.35) +
-                     mod(4, "Macro 2", "Delay Mix", 0.35) + mod(5, "Macro 3", "Cutoff", 0) +
+                     mod(4, "Macro 2", "Delay Mix", 0.35) + mod(5, "Macro 3", "LFO 2 Depth", 1.5) +
                      mod(6, "Macro 4", "Dist Drive", 0.5) + pingPong("1/8 D", 0.35, 0.18, 0.3) +
                      V{{"dist.on", "On"}, {"dist.type", "Soft"}, {"dist.drive", 0.3}, {"dist.mix", 0.5}}});
 
@@ -367,7 +378,7 @@ std::vector<FactoryPresetDef> build() {
                  supersaw("oscA", 3, 0.2, 0.5, 0.6) + V{{"oscA.retrig", "On"}} + filter("LP 24", 900, 0.3, 0.4, 0.4) +
                      fenv(0, 0.15, 0.1, 0.1) + amp(0.001, 0.25, 0.3, 0.1) + arpOn("Up", "1/16", 2, 0.5) +
                      pingPong("1/8 D", 0.4, 0.28, 0.3) + hall(0.7, 2.5, 0.2) + brightSpace(1) +
-                     mod(4, "Macro 3", "Osc A Pitch", 0) + mod(5, "Macro 4", "Env Amount", 0.3)});
+                     mod(4, "Macro 3", "Arp Octaves", 0.67) + mod(5, "Macro 4", "Env Amount", 0.3)});
 
     p.push_back({"Up-Down Arp", "Arp", {"Brightness", "Space", "Resonance", "Snap"},
                  V{{"oscA.wave", "Square"}, {"oscA.pw", 0.15}, {"oscA.retrig", "On"}, {"oscB.on", "On"},
@@ -404,7 +415,7 @@ std::vector<FactoryPresetDef> build() {
                  supersaw("oscA", 7, 0.35, 0.7, 0.9) + filter("LP 24", 2200, 0.15, 0.25, 0.3) +
                      fenv(0, 0.15, 0.3, 0.1) + amp(0.002, 0.2, 0.6, 0.08) + arpOn("Chord", "1/8", 1, 0.35) +
                      pingPong("1/8 D", 0.3, 0.2, 0.3) + hall(0.7, 3.0, 0.22) + brightSpace(1) +
-                     mod(4, "Macro 3", "Osc A Detune", 0.4) + mod(5, "Macro 4", "Amp", 0)});
+                     mod(4, "Macro 3", "Osc A Detune", 0.4) + mod(5, "Macro 4", "Arp Gate", 0.6)});
 
     // Stabs -----------------------------------------------------------------------------------
     p.push_back({"Rave Stab", "Stab", {"Brightness", "Space", "Detune", "Drive"},
@@ -419,7 +430,7 @@ std::vector<FactoryPresetDef> build() {
                    {"oscB.level", 0.6}, {"oscB.fine", 9.0}} +
                      filter("LP 24", 1600, 0.25, 0.35, 0.3) + fenv(0, 0.18, 0.2, 0.15) + amp(0.001, 0.3, 0, 0.2) +
                      chorus(0.5, 0.5, 0.45) + stereoDelay("1/8 D", "1/4", 0.35, 0.22, 0.3) + hall(0.7, 2.5, 0.22) +
-                     brightSpace(1) + mod(4, "Macro 3", "Chorus Mix", 0.5) + mod(5, "Macro 4", "Amp", 0)});
+                     brightSpace(1) + mod(4, "Macro 3", "Chorus Mix", 0.5) + mod(5, "Macro 4", "Amp Decay", 0.4)});
 
     p.push_back({"Hoover Stab", "Stab", {"Brightness", "Space", "Dive", "Grit"},
                  V{{"oscA.wave", "Dual Saw"}, {"oscA.unison", 5.0}, {"oscA.detune", 0.55}, {"oscA.blend", 0.8},
@@ -427,10 +438,10 @@ std::vector<FactoryPresetDef> build() {
                    {"oscB.level", 0.5}} +
                      filter("LP 24", 3000, 0.15, 0, 0.3, 0.3) + amp(0.003, 0.4, 0, 0.2) + menv(0, 0.3, 0, 0.2) +
                      mod(4, "Mod Env", "Pitch", 0.4) + chorus(0.6, 0.6, 0.4) + hall(0.6, 2.0, 0.2) + brightSpace(1) +
-                     mod(5, "Macro 3", "Pitch", 0) + mod(6, "Macro 4", "Filter Drive", 0.6)});
+                     mod(5, "Macro 3", "Mod Env Depth", 1.5) + mod(6, "Macro 4", "Filter Drive", 0.6)});
 
     // Gated -----------------------------------------------------------------------------------
-    p.push_back({"Gated Supersaw", "Gate", {"Brightness", "Space", "Gate Depth", "Pump"},
+    p.push_back({"Gated Supersaw", "Gate", {"Brightness", "Space", "Smooth", "Pump"},
                  supersaw("oscA", 9, 0.45, 0.75, 1.0) + supersaw("oscB", 5, 0.35, 0.6, 1.0) +
                      V{{"oscB.octave", 1.0}, {"oscB.level", 0.3}} + filter("LP 24", 4000, 0.1, 0, 0.2) +
                      amp(0.05, 1.0, 1.0, 0.8) +
@@ -439,7 +450,7 @@ std::vector<FactoryPresetDef> build() {
                      brightSpace(1) + mod(4, "Macro 3", "Gate Depth", -0.6) + mod(5, "Macro 4", "Pump Depth", 0.6) +
                      V{{"pump.on", "On"}, {"pump.depth", 0.0}}});
 
-    p.push_back({"Gated Strings", "Gate", {"Brightness", "Space", "Gate Depth", "Ensemble"},
+    p.push_back({"Gated Strings", "Gate", {"Brightness", "Space", "Smooth", "Ensemble"},
                  supersaw("oscA", 5, 0.25, 0.6, 0.55) +
                      V{{"oscB.on", "On"}, {"oscB.wave", "Saw"}, {"oscB.fine", -12.0}, {"oscB.unison", 3.0},
                        {"oscB.level", 0.6}} +
@@ -454,7 +465,7 @@ std::vector<FactoryPresetDef> build() {
                      hall(0.85, 5.0, 0.3) + brightSpace(1) + mod(4, "Macro 3", "Pump Depth", 0.25) +
                      mod(5, "Macro 4", "Osc A Detune", 0.4)});
 
-    p.push_back({"Eighth Chop", "Gate", {"Brightness", "Space", "Gate Depth", "Drive"},
+    p.push_back({"Eighth Chop", "Gate", {"Brightness", "Space", "Smooth", "Drive"},
                  supersaw("oscA", 7, 0.35, 0.7, 0.9) +
                      V{{"oscB.on", "On"}, {"oscB.wave", "Square"}, {"oscB.octave", -1.0}, {"oscB.level", 0.35}} +
                      filter("LP 24", 3000, 0.15, 0, 0.3) + amp(0.02, 1.0, 1.0, 0.6) +
@@ -464,27 +475,32 @@ std::vector<FactoryPresetDef> build() {
                      brightSpace(1) + mod(4, "Macro 3", "Gate Depth", -0.6) + mod(5, "Macro 4", "Filter Drive", 0.6)});
 
     // FX --------------------------------------------------------------------------------------
-    p.push_back({"Noise Riser", "FX", {"Brightness", "Space", "Pitch Rise", "Noise"},
+    // Risers follow the tempo: LFO 2 is a saw retriggered by the note, one cycle per LFO 2 Division
+    // (8 bars up / 4 bars down by default), so the sweep peaks on the drop whatever the BPM.
+    auto sweep = [](const char* shape, const char* div) {
+        return V{{"lfo2.shape", shape}, {"lfo2.sync", "On"}, {"lfo2.div", div}, {"lfo2.retrig", "On"}};
+    };
+    p.push_back({"Noise Riser", "FX", {"Brightness", "Space", "Rise Depth", "Noise"},
                  V{{"oscA.unison", 5.0}, {"oscA.detune", 0.5}, {"oscA.level", 0.4}, {"noise.level", 0.7},
                    {"noise.color", 0.8}} +
-                     filter("LP 24", 300, 0.35, 0, 0) + amp(0.5, 1.0, 1.0, 2.0) + menv(6.5, 1.0, 1.0, 1.0) +
-                     mod(1, "Mod Env", "Cutoff", 0.7) + mod(2, "Mod Env", "Pitch", 0.35) +
+                     filter("LP 24", 1500, 0.35, 0, 0) + amp(0.5, 1.0, 1.0, 2.0) + sweep("Saw Up", "8 bars") +
+                     mod(1, "LFO 2", "Cutoff", 0.35) + mod(2, "LFO 2", "Pitch", 0.4) + mod(7, "LFO 2", "Amp", 0.5) +
                      pingPong("1/8 D", 0.5, 0.3, 0) + hall(0.95, 8.0, 0.4) + mod(3, "Macro 1", "Cutoff", 0.3) +
-                     mod(4, "Macro 2", "Reverb Mix", 0.4) + mod(5, "Macro 3", "Pitch", 0.3) +
+                     mod(4, "Macro 2", "Reverb Mix", 0.4) + mod(5, "Macro 3", "LFO 2 Depth", 1.0) +
                      mod(6, "Macro 4", "Noise Level", 0.3)});
 
-    p.push_back({"Downlifter", "FX", {"Brightness", "Space", "Drop", "Noise"},
+    p.push_back({"Downlifter", "FX", {"Brightness", "Space", "Drop Depth", "Noise"},
                  V{{"oscA.unison", 5.0}, {"oscA.detune", 0.5}, {"oscA.level", 0.5}, {"noise.level", 0.5}} +
-                     filter("LP 24", 300, 0.3, 0, 0) + amp(0.01, 1.0, 1.0, 2.0) + menv(0, 4.0, 0, 1.0) +
-                     mod(1, "Mod Env", "Cutoff", 0.7) + mod(2, "Mod Env", "Pitch", 0.5) +
+                     filter("LP 24", 1500, 0.3, 0, 0) + amp(0.01, 1.0, 1.0, 2.0) + sweep("Saw Down", "4 bars") +
+                     mod(1, "LFO 2", "Cutoff", 0.35) + mod(2, "LFO 2", "Pitch", 0.5) + mod(7, "LFO 2", "Amp", 0.5) +
                      pingPong("1/8 D", 0.5, 0.3, 0) + hall(0.95, 8.0, 0.4) + mod(3, "Macro 1", "Cutoff", 0.3) +
-                     mod(4, "Macro 2", "Reverb Mix", 0.4) + mod(5, "Macro 3", "Pitch", -0.3) +
+                     mod(4, "Macro 2", "Reverb Mix", 0.4) + mod(5, "Macro 3", "LFO 2 Depth", 1.0) +
                      mod(6, "Macro 4", "Noise Level", 0.3)});
 
     p.push_back({"Laser Zap", "FX", {"Brightness", "Space", "Dive", "Grit"},
                  V{{"oscA.wave", "Square"}, {"oscA.retrig", "On"}, {"oscB.on", "On"}, {"oscB.wave", "Saw"},
                    {"oscB.level", 0.5}, {"oscB.fine", 10.0}} +
-                     filter("LP 24", 5000, 0.3, 0, 0.3) + amp(0.001, 0.3, 0, 0.2) + menv(0, 0.15, 0, 0.1) +
+                     filter("LP 24", 5000, 0.3, 0, 0.3) + amp(0.001, 0.45, 0, 0.2) + menv(0, 0.18, 0, 0.1) +
                      mod(1, "Mod Env", "Pitch", 0.8) + pingPong("1/8 D", 0.45, 0.3, 0) + hall(0.7, 2.5, 0.2) +
                      mod(2, "Macro 1", "Cutoff", 0.3) + mod(3, "Macro 2", "Reverb Mix", 0.4) +
                      mod(4, "Macro 3", "Pitch", 0.3) + mod(5, "Macro 4", "Filter Drive", 0.6)});
@@ -518,7 +534,7 @@ std::vector<FactoryPresetDef> build() {
 
     p.push_back({"M1 Organ", "Keys", {"Brightness", "Space", "Octave", "Drive"},
                  V{{"oscA.wave", "Square"}, {"oscA.pw", 0.0}, {"oscB.on", "On"}, {"oscB.wave", "Sine"},
-                   {"oscB.octave", 1.0}, {"oscB.level", 0.5}, {"sub.level", 0.3}, {"sub.wave", "Square"}} +
+                   {"oscB.octave", 1.0}, {"oscB.level", 0.6}} +
                      filter("LP 12", 4000, 0.1, 0.15, 0.3) + fenv(0, 0.2, 0.3, 0.2) + amp(0.001, 0.4, 0.3, 0.15) +
                      hall(0.7, 2.5, 0.22) + brightSpace(1) + mod(4, "Macro 3", "Osc B Level", 0.5) +
                      mod(5, "Macro 4", "Filter Drive", 0.6)});
@@ -535,7 +551,7 @@ const std::vector<std::pair<const char*, double>>& levels() {
         {"Euphoria Lead", -7.5},
         {"Hoover Lead", -6.5},
         {"Mono Saw Lead", -7.0},
-        {"Psy Lead", -6.5},
+        {"Psy Lead", -4.0},
         {"Plucky Lead", -0.5},
         {"Siren Square", -11.0},
         {"Vox Lead", -7.0},
@@ -555,14 +571,14 @@ const std::vector<std::pair<const char*, double>>& levels() {
         {"Midnight Pad", -8.5},
         {"Swell Pad", -8.0},
         {"Offbeat Bass", 4.5},
-        {"Rolling Bass", 4.0},
+        {"Rolling Bass", 1.0},
         {"Sub Bass", -3.5},
-        {"Reese Bass", -2.0},
+        {"Reese Bass", -1.0},
         {"Driven Bass", -0.5},
         {"Anthem Bass", 0.0},
         {"Acid Line", 0.0},
         {"Acid Square", -4.5},
-        {"Acid Screamer", 0.0},
+        {"Acid Screamer", 3.0},
         {"Acid Sweep", 0.5},
         {"Trance Arp", 3.5},
         {"Up-Down Arp", -2.0},
@@ -577,13 +593,13 @@ const std::vector<std::pair<const char*, double>>& levels() {
         {"Gated Strings", -12.0},
         {"Sidechain Pad", -8.5},
         {"Eighth Chop", -8.0},
-        {"Noise Riser", -6.0},
-        {"Downlifter", -0.5},
-        {"Laser Zap", -6.0},
+        {"Noise Riser", 1.0},
+        {"Downlifter", -5.0},
+        {"Laser Zap", -5.5},
         {"Wind Sweep", -8.5},
         {"Trance Piano", -7.5},
         {"Crystal Keys", -7.5},
-        {"M1 Organ", -8.0},
+        {"M1 Organ", -9.0},
     };
     return table;
 }

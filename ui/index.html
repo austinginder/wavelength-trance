@@ -292,6 +292,25 @@ input { -webkit-user-select: text; user-select: text; font-family: var(--sans); 
 .st .n { font: 10px/12px var(--mono); color: var(--dim2); }
 .st.play .n { color: var(--ac); }
 
+/* arp step pattern */
+.asteps { display: flex; justify-content: center; gap: 3px; }
+.ast { flex: 0 0 35px; width: 35px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+.ast.beat { margin-left: 6px; }
+.asc { position: relative; width: 35px; height: 34px; border-radius: 5px; background: #0b0a22; border: 1px solid var(--line2); overflow: hidden; }
+.asc i { position: absolute; left: 4px; right: 4px; bottom: 4px; height: 11px; border-radius: 3px; display: none;
+  background: linear-gradient(180deg, rgba(177, 146, 255, .9), rgba(177, 146, 255, .5)); }
+.ast.on .asc i { display: block; }
+.ast.acc .asc i { display: block; height: 24px; background: linear-gradient(180deg, #fff, var(--ac)); box-shadow: 0 0 10px var(--ac-a); }
+.ast.acc .asc { border-color: var(--ac-a); background: #141236; }
+.ast.rest .asc::after { content: ""; position: absolute; left: 12px; right: 12px; top: 15px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, .14); }
+.ast:hover .asc { border-color: var(--ac); }
+.ast.beyond { opacity: .25; }
+.ast .n { font: 10px/12px var(--mono); color: var(--dim2); }
+.legend { font-size: 10px; color: var(--dim2); white-space: nowrap; letter-spacing: .02em; }
+.legend b { color: var(--dim); font-weight: 600; }
+.lcd .nt { opacity: .8; }
+.lcd .nt.acc { fill: #fff; opacity: 1; }
+
 /* matrix */
 .mx { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 18px; row-gap: 6px; }
 .mr { display: flex; align-items: center; gap: 8px; height: 33px; padding: 0 9px 0 7px; border-radius: 7px; background: rgba(0, 0, 0, .2);
@@ -322,6 +341,7 @@ input { -webkit-user-select: text; user-select: text; font-family: var(--sans); 
 .mnote { font-size: 10px; color: var(--dim2); white-space: nowrap; }
 .mnote b { color: #ffb648; }
 .lcd .nt { fill: var(--ac); }
+.gcap { font-size: 10px; color: var(--dim2); white-space: nowrap; }
 .arpL { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: space-evenly; }
 </style>
 </head>
@@ -1157,7 +1177,7 @@ function buildMain() {
 
 var waveFns = [
   function (t) { return 2 * t - 1; },                                                    // saw
-  function (t, pw) { return t < 0.5 - 0.45 * pw ? 1 : -1; },                              // square / pulse
+  function (t, pw) { return t < 0.5 - 0.46 * pw ? 1 : -1; },                              // square / pulse (duty 50%..4%)
   function (t) { return 1 - 4 * Math.abs(t - 0.5); },                                     // triangle
   function (t) { return Math.sin(2 * Math.PI * t); },                                     // sine
   function (t) { var u = t + 0.37; u -= Math.floor(u); return (2 * t - 1) * 0.55 + (2 * u - 1) * 0.45; } // dual saw
@@ -1490,6 +1510,12 @@ function buildEffects(pg) {
 var gateCells = [];
 function buildGate(pg) {
   var m = mod(pg, { id: 'gate', title: 'TRANCE GATE', fam: 'mod', w: 800, power: 'gate.on', groups: ['Trance Gate'] });
+  var cap = h('div', 'gcap', m.head);
+  var post = led(m.head, 'gate.postFx', 'POST FX');
+  post.title = 'On: the gate chops after the delay and reverb (crisp). Off: before them, so the echoes fill the gaps.';
+  watch(['gate.postFx'], function () {
+    cap.textContent = V('gate.postFx') >= 0.5 ? 'chops after delay + reverb' : 'before delay + reverb: echoes fill the gaps';
+  });
   var steps = h('div', 'steps', m.body);
   steps.dataset.ui = 'steps';
   for (var i = 0; i < 16; i++) {
@@ -1573,32 +1599,45 @@ function setGateStep(i) {
   if (c) c.st.classList.add('play');
 }
 
+var arpCells = [];
 function buildArp(pg) {
   var m = mod(pg, { id: 'arp', title: 'ARPEGGIATOR', fam: 'mod', w: 1184, power: 'arp.on', groups: ['Arp'] });
+  var legend = h('div', 'legend', m.head);
+  legend.innerHTML = 'Pattern: <b>click</b> a step for On › Accent › Rest &nbsp;·&nbsp; <b>right-click</b> or <b>Shift-click</b> for Rest &nbsp;·&nbsp; <b>drag</b> to paint';
   led(m.head, 'arp.latch', 'LATCH');
   m.body.style.flexDirection = 'row';
   m.body.style.alignItems = 'center';
   m.body.style.justifyContent = 'space-between';
   var left = h('div', 'arpL', m.body);
-  left.style.width = '540px';
+  left.style.width = '520px';
   left.style.height = '150px';
   var r1 = kr(left, 'c');
-  segCell(r1, 'arp.mode', { w: 530, sw: 526 });
+  segCell(r1, 'arp.mode', { w: 516, sw: 512 });
   var r2 = kr(left, 'sa');
-  stepCell(r2, 'arp.div', { w: 118, sw: 108, label: 'Rate' });
-  segCell(r2, 'arp.octaves', { w: 124, sw: 120 });
-  knob(r2, 'arp.gate', { w: 70 });
-  knob(r2, 'arp.swing', { w: 70 });
+  stepCell(r2, 'arp.div', { w: 112, sw: 104, label: 'Rate' });
+  segCell(r2, 'arp.octaves', { w: 116, sw: 112 });
+  knob(r2, 'arp.gate', { w: 64 });
+  knob(r2, 'arp.swing', { w: 64 });
+  knob(r2, 'arp.patternLength', { w: 64 });
   m.auto = r2;
-  var L = lcd(m.body, 600, 146);
+
+  var right = h('div', 'arpL', m.body);
+  right.style.width = '626px';
+  right.style.height = '150px';
+  right.style.justifyContent = 'space-between';
+  buildArpSteps(right);
+  var L = lcd(right, 626, 96);
   var g = s('g', null, L.svg), notes = s('g', null, L.svg);
   var info = h('div', 'linfo', L.box);
   for (var i = 1; i < 16; i++) {
     var x = Math.round(8 + (L.w - 16) * i / 16) + 0.5;
     s('line', { 'class': i % 4 ? 'gl' : 'gm', x1: x, y1: 0, x2: x, y2: L.h }, g);
   }
-  watch(['arp.mode', 'arp.octaves', 'arp.gate', 'arp.swing', 'arp.div', 'arp.latch'], function () {
+  var keys = ['arp.mode', 'arp.octaves', 'arp.gate', 'arp.swing', 'arp.div', 'arp.latch', 'arp.patternLength'];
+  for (i = 1; i <= 16; i++) keys.push('arp.step' + i);
+  watch(keys, function () {
     var mode = Math.round(V('arp.mode')), oct = clamp(Math.round(V('arp.octaves')), 1, 4), gate = V('arp.gate'), sw = V('arp.swing');
+    var plen = byKey.has('arp.patternLength') ? clamp(Math.round(V('arp.patternLength')), 1, 16) : 16;
     var chord = [0, 4, 7], played = [7, 0, 4], pool = [], o, k;
     var base = mode === 4 ? played : chord;
     for (o = 0; o < oct; o++) for (k = 0; k < base.length; k++) pool.push(base[k] + 12 * o);
@@ -1608,26 +1647,86 @@ function buildArp(pg) {
     else if (mode === 3) { var dsc = asc.slice().reverse(); seq = dsc.concat(dsc.slice(1, -1).reverse()); }
     else if (mode === 4) seq = pool;
     else seq = asc;
-    var hiN = asc[asc.length - 1], loN = asc[0], stepW = (L.w - 16) / 16, top = 24, bot = L.h - 10;
-    var rowH = Math.max(4, Math.min(12, (bot - top) / (hiN - loN + 1) * 2.2));
+    var hiN = asc[asc.length - 1], loN = asc[0], stepW = (L.w - 16) / 16, top = 20, bot = L.h - 7;
+    var rowH = Math.max(4, Math.min(9, (bot - top) / (hiN - loN + 1) * 2));
     function y(n) { return bot - (n - loN) / Math.max(1, hiN - loN) * (bot - top - rowH) - rowH; }
     while (notes.firstChild) notes.removeChild(notes.firstChild);
+    var played_ = 0;
     for (var st = 0; st < 16; st++) {
+      // the pattern runs under the note order: a rest skips the step and the order waits
+      var stp = byKey.get('arp.step' + (st % plen + 1)), state = stp ? Math.round(stp.value) : 1;
+      if (state === 0) continue;
       var off = (st % 2 === 1) ? sw * stepW * 0.5 : 0, x0 = 8 + st * stepW + off, w = Math.max(2, stepW * gate - 2);
-      var ns = mode === 6 ? asc : mode === 5 ? [asc[Math.floor(rnd(st + 5) * asc.length)]] : [seq[st % seq.length]];
+      var ns = mode === 6 ? asc : mode === 5 ? [asc[Math.floor(rnd(played_ + 5) * asc.length)]] : [seq[played_ % seq.length]];
+      played_++;
       for (var j = 0; j < ns.length; j++) {
-        s('rect', { 'class': 'nt', x: x0.toFixed(1), y: y(ns[j]).toFixed(1), width: w.toFixed(1), height: rowH.toFixed(1), rx: 2 }, notes);
+        s('rect', { 'class': 'nt' + (state === 2 ? ' acc' : ''), x: x0.toFixed(1), y: y(ns[j]).toFixed(1), width: w.toFixed(1), height: rowH.toFixed(1), rx: 2 }, notes);
       }
     }
     var dp = byKey.get('arp.div');
-    info.innerHTML = '<b>' + (dp ? labelOf(dp) : '') + '</b> · ' + oct + ' OCT' + (V('arp.latch') >= 0.5 ? ' · LATCH' : '');
+    info.innerHTML = '<b>' + (dp ? labelOf(dp) : '') + '</b> · ' + oct + ' OCT' + (plen < 16 ? ' · ' + plen + ' STEPS' : '') + (V('arp.latch') >= 0.5 ? ' · LATCH' : '');
+  });
+}
+// 16 step cells for arp.step1..16 (Rest / On / Accent). Each change is its own begin/set/end gesture.
+function buildArpSteps(parent) {
+  var wrap = h('div', 'asteps', parent);
+  wrap.dataset.ui = 'arpSteps';
+  for (var i = 0; i < 16; i++) {
+    var p = P('arp.step' + (i + 1));
+    var st = h('div', 'ast' + (i && i % 4 === 0 ? ' beat' : ''), wrap);
+    st.dataset.key = 'arp.step' + (i + 1);
+    h('i', null, h('div', 'asc', st));
+    h('div', 'n', st, String(i + 1));
+    arpCells.push({ st: st, p: p });
+    if (p) (function (p, st) {
+      var last = -1;
+      var vw = {
+        render: function () {
+          var v = Math.round(p.value);
+          if (v === last) return;
+          last = v;
+          st.classList.toggle('rest', v === 0);
+          st.classList.toggle('on', v === 1);
+          st.classList.toggle('acc', v === 2);
+          st.title = 'Step ' + (st.dataset.key.slice(8)) + ': ' + labelOf(p);
+        }
+      };
+      p.views.push(vw); vw.render();
+    })(p, st);
+  }
+  wrap.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 && e.button !== 2) return;
+    var st = e.target.closest ? e.target.closest('.ast') : null, idx = -1;
+    for (var i = 0; i < arpCells.length; i++) if (arpCells[i].st === st) idx = i;
+    if (idx < 0 || !arpCells[idx].p) return;
+    e.preventDefault();
+    try { wrap.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    var cur = Math.round(arpCells[idx].p.value);
+    var restOnly = e.button === 2 || e.shiftKey || e.ctrlKey;
+    var paint = restOnly ? (cur === 0 ? 1 : 0) : (cur === 1 ? 2 : cur === 2 ? 0 : 1);   // On > Accent > Rest > On
+    var rects = arpCells.map(function (c) { return c.st.getBoundingClientRect(); }), done = {};
+    function apply(i) { if (done[i] || !arpCells[i].p) return; done[i] = 1; commit(arpCells[i].p, paint); }
+    apply(idx);
+    function move(ev) { for (var i = 0; i < rects.length; i++) if (ev.clientX >= rects[i].left && ev.clientX <= rects[i].right) apply(i); }
+    function up() {
+      wrap.removeEventListener('pointermove', move);
+      wrap.removeEventListener('pointerup', up);
+      wrap.removeEventListener('pointercancel', up);
+    }
+    wrap.addEventListener('pointermove', move);
+    wrap.addEventListener('pointerup', up);
+    wrap.addEventListener('pointercancel', up);
+  });
+  watch(['arp.patternLength'], function () {
+    var n = byKey.has('arp.patternLength') ? Math.round(V('arp.patternLength')) : 16;
+    arpCells.forEach(function (c, i) { c.st.classList.toggle('beyond', i >= n); });
   });
 }
 
 function buildMatrix(pg) {
   var m = mod(pg, { id: 'matrix', title: 'MOD MATRIX', fam: 'mod', w: 1184, groups: ['Matrix'] });
   var note = h('div', 'mnote', m.head);
-  note.innerHTML = '<b>!</b> a per-voice source (envelopes, velocity, key, random) has no effect on a global destination';
+  note.innerHTML = '<b>!</b> a per-voice source (envelopes, velocity, key, random, release) has no effect on a global destination';
   var grid = h('div', 'mx', m.body);
   // slots 1-4 in the left column, 5-8 in the right
   for (var i = 0; i < 8; i++) {
@@ -1647,7 +1746,7 @@ function matrixRow(parent, i) {
   s('path', { d: 'M1 5h13M10 1.5 14 5l-4 3.5' }, to);
   var globalFrom = 999, voiceSrc = {};
   if (dst && dst.labels) { var gi = dst.labels.indexOf('Delay Mix'); if (gi >= 0) globalFrom = gi; }
-  if (src && src.labels) ['Mod Env', 'Filter Env', 'Amp Env', 'Velocity', 'Key', 'Random'].forEach(function (l) { var j = src.labels.indexOf(l); if (j >= 0) voiceSrc[j] = 1; });
+  if (src && src.labels) ['Mod Env', 'Filter Env', 'Amp Env', 'Velocity', 'Key', 'Random', 'Release'].forEach(function (l) { var j = src.labels.indexOf(l); if (j >= 0) voiceSrc[j] = 1; });
   var hd = {}; hd[0] = 'PER VOICE'; hd[globalFrom] = 'GLOBAL';
   dd(row, kd, { w: 132, headers: hd });
   slider(row, ka, 156);
@@ -1778,8 +1877,8 @@ function mtRender() {
   var k = ui.kbd;
   if (!k) return;
   var html = mt.caps
-    ? '<i></i>KEYBOARD ON &nbsp;·&nbsp; <b>' + noteName(mt.base) + '</b> &nbsp;·&nbsp; VEL <b>' + mt.vel + '</b> &nbsp;·&nbsp; Z X octave &nbsp;·&nbsp; C V velocity'
-    : '<i></i><b>Caps Lock</b>: play from the keyboard';
+    ? '<i></i><span>KEYBOARD ON &nbsp;·&nbsp; <b>' + noteName(mt.base) + '</b> &nbsp;·&nbsp; VEL <b>' + mt.vel + '</b> &nbsp;·&nbsp; Z X octave &nbsp;·&nbsp; C V velocity</span>'
+    : '<i></i><span><b>Caps Lock</b>: play from the keyboard</span>';
   if (html !== mt.shown) {
     mt.shown = html;
     k.innerHTML = html;

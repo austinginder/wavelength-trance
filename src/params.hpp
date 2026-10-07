@@ -44,6 +44,7 @@ enum GlideMode { GlideAlways, GlideLegato };
 enum LfoShape { LfoSine, LfoTriangle, LfoSawUp, LfoSawDown, LfoSquare, LfoSampleHold, LfoSmoothRandom };
 enum SubWave { SubSine, SubSquare, SubTriangle };
 enum ArpMode { ArpUp, ArpDown, ArpUpDown, ArpDownUp, ArpPlayed, ArpRandom, ArpChord };
+enum ArpStep { ArpStepRest, ArpStepOn, ArpStepAccent };
 enum DistType { DistSoft, DistHard, DistTube, DistFold, DistCrush };
 enum DelayMode { DelayPingPong, DelayStereo, DelayMono };
 
@@ -55,19 +56,27 @@ constexpr int kDiv1_4 = 8, kDiv1_8D = 10, kDiv1_8 = 11, kDiv1_16 = 14, kDiv1Bar 
 
 enum ModSrc {
     SrcNone, SrcLfo1, SrcLfo2, SrcModEnv, SrcFiltEnv, SrcAmpEnv, SrcVelocity, SrcKey,
-    SrcModWheel, SrcAftertouch, SrcRandom, SrcMacro1, SrcMacro2, SrcMacro3, SrcMacro4, SrcCount
+    SrcModWheel, SrcAftertouch, SrcRandom, SrcMacro1, SrcMacro2, SrcMacro3, SrcMacro4,
+    SrcRelease,  // 0 while the key is held, rising to 1 over the amp release after note-off
+    SrcCount
 };
+// Matrix sources and destinations are saved by index: append new ones within their group (and
+// before the global group for per-voice ones) only until the first release.
 enum ModDst {
     DstNone, DstPitch, DstOscAPitch, DstOscBPitch, DstOscALevel, DstOscBLevel, DstOscAPW, DstOscBPW,
     DstOscADetune, DstOscBDetune, DstFM, DstSubLevel, DstNoiseLevel, DstCutoff, DstResonance,
     DstDrive, DstAmp, DstPan, DstLfo1Rate, DstLfo2Rate, DstEnvAmount,
+    DstGlide, DstAmpAttack, DstAmpDecay, DstAmpRelease,
+    DstLfo1Depth, DstLfo2Depth, DstModEnvDepth,  // scale everything that source modulates
+    DstWidth,                                     // unison stereo width of both oscillators
     // global destinations: only global sources (LFOs, wheel, aftertouch, macros) reach them
     DstDelayMix, DstDelayFeedback, DstReverbMix, DstReverbSize, DstDistDrive, DstChorusMix,
-    DstPhaserMix, DstGateDepth, DstPumpDepth, DstCount
+    DstPhaserMix, DstGateDepth, DstPumpDepth, DstArpGate, DstArpOctaves, DstGateLength, DstCount
 };
 constexpr int kFirstGlobalDst = DstDelayMix;
 constexpr int kModSlots = 8;
 constexpr int kGateSteps = 16;
+constexpr int kArpSteps = 16;
 constexpr int kMacros = 4;
 
 // Parameter IDs -------------------------------------------------------------------------------
@@ -86,8 +95,9 @@ enum : uint32_t {
     Lfo2Shape = 820, Lfo2Sync, Lfo2Rate, Lfo2Div, Lfo2Retrig, Lfo2Delay,
     Macro1 = 900, Macro2, Macro3, Macro4,
     MatrixBase = 1000,  // slot n: src = 1000+3n, dst = +1, amt = +2
-    ArpOn = 1100, ArpMode_, ArpDiv, ArpOctaves, ArpGate, ArpSwing, ArpLatch,
-    GateOn = 1200, GateDiv, GateSteps, GateLength, GateAttack, GateRelease, GateDepth,
+    ArpOn = 1100, ArpMode_, ArpDiv, ArpOctaves, ArpGate, ArpSwing, ArpLatch, ArpPatternLength,
+    ArpStepBase = 1120,  // step n = 1120+n: Rest, On or Accent
+    GateOn = 1200, GateDiv, GateSteps, GateLength, GateAttack, GateRelease, GateDepth, GatePostFx,
     GateStepBase = 1220,  // step n = 1220+n
     PumpOn = 1300, PumpDiv, PumpDepth, PumpRelease,
     DistOn = 1400, DistType_, DistDrive, DistTone, DistMix,

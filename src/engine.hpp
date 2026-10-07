@@ -30,7 +30,7 @@ struct Transport {
 };
 
 struct FxSettings {
-    struct { bool on; bool steps[kGateSteps]; int numSteps; float stepBeats, length, attack, release, depth; } gate{};
+    struct { bool on, post; bool steps[kGateSteps]; int numSteps; float stepBeats, length, attack, release, depth; } gate{};
     struct { bool on; float periodBeats, depth, release; } pump{};
     struct { bool on; int type; float drive, tone, mix; } dist{};
     struct { bool on; float rate, depth, mix; } chorus{};
@@ -45,6 +45,8 @@ struct ArpSettings {
     bool on = false, latch = false;
     int mode = ArpUp, octaves = 1;
     float stepBeats = 0.25f, gate = 0.5f, swing = 0;
+    int patternLength = 16;
+    uint8_t steps[kArpSteps] = {};  // ArpStep: rest, on, accent
 };
 
 struct GlobalLfoSettings {
@@ -86,6 +88,7 @@ public:
 
 private:
     void readSettings();
+    bool glides() const { return vs.glide > 0.0005f || glideRouted; }  // base glide, or a slot modulating it
     Voice* allocateVoice();
     void voiceNoteOn(int key, int channel, float velocity, int32_t noteId);
     void voiceNoteOff(int key, int channel, int32_t noteId);
@@ -113,6 +116,8 @@ private:
     GlobalMod gmod;
     float globalDst[DstCount] = {};
     int voiceMode = ModePoly, polyphony = 12;
+    bool glideRouted = false;
+    int arpOctavesNow = 1;  // the Arp Octaves parameter plus its modulation
     float bendRange = 2;
     std::atomic<bool> settingsDirty{true};  // set from the main thread on preset loads
 

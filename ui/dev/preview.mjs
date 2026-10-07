@@ -52,7 +52,7 @@ const { ctx, page, errors } = await openPage(2);
 await page.evaluate(() => { window.__wtMock.automation = false; });
 
 // mock table vs the real one
-const real = JSON.parse(fs.readFileSync(path.join(here, 'params.json'), 'utf8'));
+const real = JSON.parse(fs.readFileSync(process.env.WT_PARAMS_JSON || path.join(here, 'params.json'), 'utf8'));
 const mock = await page.evaluate(() => window.wtGetParams());
 check(mock.length === real.length, `mock has ${mock.length} params, params.json ${real.length}`);
 const diffs = [];
@@ -227,6 +227,57 @@ await sleep(150);
 const dim = await page.evaluate(() => document.querySelectorAll('.st.beyond').length);
 check(dim === 4, `gate.steps=12 dims 4 cells (${dim})`);
 await page.screenshot({ path: path.join(outDir, 'tab-gate-running@2x.png') });
+
+// ---- gate pre/post FX toggle
+await page.evaluate(() => { window.__wtLog.length = 0; });
+const capBefore = await page.textContent('.mod[data-mod="gate"] .gcap');
+await page.click('.ledb[data-key="gate.postFx"]');
+await sleep(80);
+const capAfter = await page.textContent('.mod[data-mod="gate"] .gcap');
+lg = await page.evaluate(() => window.__wtLog.filter((e) => e[1] === 1207));
+check(lg.length === 3 && lg[1][2] === 0 && capBefore !== capAfter, `POST FX toggles gate.postFx off ("${capBefore}" -> "${capAfter}")`);
+await page.click('.ledb[data-key="gate.postFx"]');
+
+// ---- arp step pattern
+await page.click('.tab[data-tab="arp"]');
+const arpState = (n) => page.evaluate((n) => ['rest', 'on', 'acc'].find((c) => document.querySelector(`.ast[data-key="arp.step${n}"]`).classList.contains(c)), n);
+await page.evaluate(() => { window.__wtLog.length = 0; });
+const a0 = await arpState(3);
+await page.click('.ast[data-key="arp.step3"] .asc'); await sleep(40);
+const a1 = await arpState(3);
+await page.click('.ast[data-key="arp.step3"] .asc'); await sleep(40);
+const a2 = await page.evaluate(() => ['rest', 'on', 'acc'].find((c) => document.querySelector('.ast[data-key="arp.step3"]').classList.contains(c)));
+await page.click('.ast[data-key="arp.step3"] .asc'); await sleep(40);
+const a3 = await arpState(3);
+await page.click('.ast[data-key="arp.step4"] .asc', { modifiers: ['Shift'] }); await sleep(40);
+const s4a = await arpState(4);
+await page.click('.ast[data-key="arp.step4"] .asc', { button: 'right' }); await sleep(40);
+const s4b = await arpState(4);
+lg = await page.evaluate(() => window.__wtLog.filter((e) => e[1] === 1122 || e[1] === 1123).map((e) => e[0] + (e[2] !== undefined ? e[2] : '')).join(' '));
+check(a0 === 'on' && a1 === 'acc' && a2 === 'rest' && a3 === 'on' && s4a === 'rest' && s4b === 'on',
+  `arp step click cycles On>Accent>Rest>On, Shift/right-click toggles Rest (${a0} ${a1} ${a2} ${a3} / ${s4a} ${s4b}; ${lg})`);
+check(lg === 'begin set2 end begin set0 end begin set1 end begin set0 end begin set1 end', 'each arp step change is one begin/set/end gesture');
+// drag paints the first cell's new state across steps
+await page.evaluate(() => { window.__wtLog.length = 0; });
+const c5 = await page.locator('.ast[data-key="arp.step5"] .asc').boundingBox();
+const c8 = await page.locator('.ast[data-key="arp.step8"] .asc').boundingBox();
+await page.mouse.move(c5.x + c5.width / 2, c5.y + c5.height / 2);
+await page.mouse.down({ button: 'right' });
+await page.mouse.move(c8.x + c8.width / 2, c8.y + c8.height / 2, { steps: 8 });
+await page.mouse.up({ button: 'right' });
+await sleep(60);
+const painted = await page.evaluate(() => [5, 6, 7, 8].map((n) => document.querySelector(`.ast[data-key="arp.step${n}"]`).classList.contains('rest')));
+check(painted.every(Boolean), `right-drag paints rests across steps 5-8 (${painted})`);
+await page.evaluate(() => window.__wtMock.emit('arp.patternLength', 12));
+await sleep(150);
+const arpDim = await page.evaluate(() => document.querySelectorAll('.ast.beyond').length);
+check(arpDim === 4, `arp.patternLength=12 dims 4 cells (${arpDim})`);
+await page.click('[data-ui="presetMenu"]');
+await page.click('.menu .mi:has-text("Psy Arp")');
+await sleep(400);
+const arpProbs = await layoutProblems();
+check(arpProbs.length === 0, 'arp tab layout clean with a pattern loaded' + (arpProbs.length ? ':\n      ' + arpProbs.join('\n      ') : ''));
+await page.screenshot({ path: path.join(outDir, 'tab-arp-pattern@2x.png') });
 
 // ---- matrix: route a slot
 await page.click('.tab[data-tab="matrix"]');

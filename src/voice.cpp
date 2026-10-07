@@ -39,8 +39,11 @@ void Voice::start(int k, int ch, int32_t id, float vel, float glideFrom, const V
     driftSemis = s.drift * rng.bipolar() * 0.12f;
     driftCutoff = s.drift * rng.bipolar() * 0.25f;
     targetPitch = float(k);
-    pitch = (glideFrom >= 0 && s.glide > 0.0005f) ? glideFrom : targetPitch;
+    pitch = glideFrom >= 0 ? glideFrom : targetPitch;
+    glideStart = glideFrom >= 0;
+    glideLeft = 0;
     noteAge = 0;
+    releaseAge = 0;
     for (int i = 0; i < 2; ++i) {
         // a retriggered voice that is still sounding keeps its phases and filter memory (no click)
         if (!wasActive) osc[i].start(s.osc[i].retrig, rng);
@@ -76,12 +79,14 @@ void Voice::legato(int k, int32_t id, float vel, bool glide) {
     noteId = id;
     held = true;
     targetPitch = float(k);
-    if (!glide) pitch = targetPitch;
+    if (glide) glideStart = true;
+    else pitch = targetPitch, glideLeft = 0;
     (void)vel;  // legato notes keep the first note's velocity, like a mono synth
 }
 
 void Voice::release() {
     held = false;
+    releaseAge = 0;
     amp.gate(false);
     filtEnv.gate(false);
     modEnv.gate(false);
@@ -94,14 +99,12 @@ void Voice::fastRelease() {
 }
 
 void Voice::controlUpdate(const VoiceSettings& s, const GlobalMod& g, int n) {
-    amp.set(s.ampA, s.ampD, s.ampS, s.ampR, sr);
-    filtEnv.set(s.filtA, s.filtD, s.filtS, s.filtR, sr);
-    modEnv.set(s.modA, s.modD, s.modS, s.modR, sr);
-
     float dtBlock = float(n) / sr;
     noteAge += dtBlock;
+    if (!held) releaseAge += dtBlock;
 
-    // per-voice matrix sum, gathered in two passes: LFO rates first, then everything else
+    // Per-voice matrix sum in two passes. The first gathers what shapes the modulators themselves
+    // (LFO rates, LFO and mod-envelope depths) from the other sources; the second everything else.
     float src[SrcCount] = {};
     float mods[DstCount] = {};
     src[SrcModEnv] = modEnv.level;
@@ -113,12 +116,17 @@ void Voice::controlUpdate(const VoiceSettings& s, const GlobalMod& g, int n) {
     src[SrcAftertouch] = std::max(g.aftertouch, pressure);
     src[SrcRandom] = random;
     for (int m = 0; m < kMacros; ++m) src[SrcMacro1 + m] = g.macros[m];
+    src[SrcRelease] = held ? 0.0f : clampf(releaseAge / std::max(s.ampR, 0.01f), 0.0f, 1.0f);
 
-    float rateMod[2] = {0, 0};
-    for (auto& slot : s.matrix)
-        if (slot.src != SrcNone && slot.src != SrcLfo1 && slot.src != SrcLfo2 &&
-            (slot.dst == DstLfo1Rate || slot.dst == DstLfo2Rate))
-            rateMod[slot.dst - DstLfo1Rate] += slot.amount * src[slot.src];
+    float rateMod[2] = {0, 0}, depth[3] = {1, 1, 1};  // LFO 1, LFO 2, mod env
+    for (auto& slot : s.matrix) {
+        if (slot.src == SrcNone || slot.src == SrcLfo1 || slot.src == SrcLfo2 || slot.src == SrcModEnv) continue;
+        float v = slot.amount * src[slot.src];
+        if (slot.dst == DstLfo1Rate || slot.dst == DstLfo2Rate) rateMod[slot.dst - DstLfo1Rate] += v;
+        else if (slot.dst == DstLfo1Depth || slot.dst == DstLfo2Depth) depth[slot.dst - DstLfo1Depth] += v;
+        else if (slot.dst == DstModEnvDepth) depth[2] += v;
+    }
+    src[SrcModEnv] *= clampf(depth[2], 0.0f, 4.0f);
 
     for (int i = 0; i < 2; ++i) {
         float v;
@@ -129,24 +137,38 @@ void Voice::controlUpdate(const VoiceSettings& s, const GlobalMod& g, int n) {
             v = g.lfo[i];
         }
         if (s.lfo[i].delay > 0.0005f) v *= clampf(noteAge / s.lfo[i].delay, 0.0f, 1.0f);
-        src[SrcLfo1 + i] = v;
+        src[SrcLfo1 + i] = v * clampf(depth[i], 0.0f, 4.0f);
     }
 
     for (auto& slot : s.matrix) {
         if (slot.src == SrcNone || slot.dst == DstNone || slot.dst >= kFirstGlobalDst) continue;
-        if (slot.dst == DstLfo1Rate || slot.dst == DstLfo2Rate) continue;
+        if (slot.dst == DstLfo1Rate || slot.dst == DstLfo2Rate || slot.dst == DstLfo1Depth ||
+            slot.dst == DstLfo2Depth || slot.dst == DstModEnvDepth)
+            continue;
         float a = slot.amount;
         if (slot.dst == DstPitch || slot.dst == DstOscAPitch || slot.dst == DstOscBPitch) a = pitchCurve(a);
         mods[slot.dst] += a * src[slot.src];
     }
 
-    // pitch and glide
-    if (s.glide > 0.0005f && n > 0) {
-        float tau = s.glide / 3.0f;
-        float k = std::exp(-float(n) / (tau * sr));
-        pitch = targetPitch + (pitch - targetPitch) * k;
-        if (std::fabs(pitch - targetPitch) < 0.001f) pitch = targetPitch;
-    } else {
+    // envelope times can be modulated (seconds added, full amount = 2 s attack, 3 s decay, 4 s release)
+    amp.set(std::max(0.0f, s.ampA + 2.0f * mods[DstAmpAttack]), std::max(0.0f, s.ampD + 3.0f * mods[DstAmpDecay]),
+            s.ampS, std::max(0.0f, s.ampR + 4.0f * mods[DstAmpRelease]), sr);
+    filtEnv.set(s.filtA, s.filtD, s.filtS, s.filtR, sr);
+    modEnv.set(s.modA, s.modD, s.modS, s.modR, sr);
+
+    // Glide: a straight line in pitch that arrives exactly after the glide time (an exponential
+    // slide never quite gets there). Full amount adds 1 s.
+    float glideTime = clampf(s.glide + mods[DstGlide], 0.0f, 3.0f);
+    if (glideStart) {
+        glideLeft = glideTime * sr;
+        glideStart = false;
+    }
+    if (glideLeft > 0.0f && n > 0) {
+        float frac = std::min(1.0f, float(n) / glideLeft);
+        pitch += (targetPitch - pitch) * frac;
+        glideLeft -= float(n);
+        if (glideLeft <= 0.0f) pitch = targetPitch;
+    } else if (glideLeft <= 0.0f) {
         pitch = targetPitch;
     }
     float note = pitch + s.transpose + g.bend + driftSemis + mods[DstPitch] * 24.0f;
@@ -159,12 +181,13 @@ void Voice::controlUpdate(const VoiceSettings& s, const GlobalMod& g, int n) {
         const auto& o = s.osc[i];
         inc[i] = noteToHz(note + o.pitch + pitchDst[i] * 24.0f) / sr;
         float det = clampf(o.detune + detDst[i], 0.0f, 1.0f);
-        if (o.unison != lastUnison[i] || det != lastDetune[i] || o.blend != lastBlend[i] || o.width != lastWidth[i]) {
-            osc[i].configure(o.unison, det, o.blend, o.width);
+        float wid = clampf(o.width + mods[DstWidth], 0.0f, 1.0f);
+        if (o.unison != lastUnison[i] || det != lastDetune[i] || o.blend != lastBlend[i] || wid != lastWidth[i]) {
+            osc[i].configure(o.unison, det, o.blend, wid);
             lastUnison[i] = o.unison;
             lastDetune[i] = det;
             lastBlend[i] = o.blend;
-            lastWidth[i] = o.width;
+            lastWidth[i] = wid;
         }
     }
     incA = inc[0];
