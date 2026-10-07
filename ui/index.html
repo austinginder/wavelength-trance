@@ -53,7 +53,7 @@ input { -webkit-user-select: text; user-select: text; font-family: var(--sans); 
   content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; opacity: .65;
   background: linear-gradient(90deg, rgba(63, 224, 255, 0), rgba(63, 224, 255, .8) 18%, rgba(177, 146, 255, .8) 50%, rgba(255, 92, 192, .8) 82%, rgba(255, 92, 192, 0));
 }
-.sepv { flex: 0 0 1px; width: 1px; height: 40px; margin: 0 13px; background: linear-gradient(180deg, rgba(160, 150, 255, 0), rgba(160, 150, 255, .26), rgba(160, 150, 255, 0)); }
+.sepv { flex: 0 0 1px; width: 1px; height: 40px; margin: 0 10px; background: linear-gradient(180deg, rgba(160, 150, 255, 0), rgba(160, 150, 255, .26), rgba(160, 150, 255, 0)); }
 .brand { flex: 0 0 auto; display: flex; align-items: center; gap: 9px; }
 .brand .txt { display: flex; flex-direction: column; line-height: 1; }
 .brand .w1 { font-size: 15px; font-weight: 800; letter-spacing: .2em; color: #f3f4ff; text-shadow: 0 0 14px rgba(120, 160, 255, .5); }
@@ -61,9 +61,9 @@ input { -webkit-user-select: text; user-select: text; font-family: var(--sans); 
   background: linear-gradient(90deg, #3fe0ff, #b192ff 55%, #ff5cc0); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .logo path { fill: none; stroke-width: 2; stroke-linecap: round; }
 
-.pre { position: relative; flex: 0 0 430px; width: 430px; display: flex; align-items: center; gap: 6px; height: 44px; }
+.pre { position: relative; flex: 0 0 418px; width: 418px; display: flex; align-items: center; gap: 6px; height: 44px; }
 .pre .cat { width: 84px; }
-.pbox { display: flex; align-items: stretch; width: 232px; height: 40px; border-radius: 7px; overflow: hidden;
+.pbox { display: flex; align-items: stretch; width: 220px; height: 40px; border-radius: 7px; overflow: hidden;
   background: linear-gradient(180deg, #08081d, #0c0b26); border: 1px solid var(--line2);
   box-shadow: inset 0 2px 10px rgba(0, 0, 0, .55), 0 0 18px var(--ac-c); }
 .pbox .arr { flex: 0 0 20px; display: flex; align-items: center; justify-content: center; color: var(--dim); cursor: pointer; }
@@ -84,7 +84,7 @@ input { -webkit-user-select: text; user-select: text; font-family: var(--sans); 
 .pre.saving .browse { display: none; }
 .pre.saving .sform { display: flex; }
 .browse { display: flex; align-items: center; gap: 6px; }
-.sname { width: 214px; height: 26px; border-radius: 6px; border: 1px solid var(--ac-a); background: #07071a; color: var(--text);
+.sname { width: 204px; height: 26px; border-radius: 6px; border: 1px solid var(--ac-a); background: #07071a; color: var(--text);
   font-size: 12px; padding: 0 8px; outline: none; box-shadow: 0 0 10px var(--ac-c); }
 .sname::placeholder { color: var(--dim2); }
 .sform .scat { width: 82px; }
@@ -102,7 +102,7 @@ input { -webkit-user-select: text; user-select: text; font-family: var(--sans); 
 .mlin { width: 60px; height: 15px; margin: 0; padding: 0 3px; border: 1px solid var(--ac-a); border-radius: 3px; background: #07071a;
   color: var(--text); font-size: 10.5px; text-align: center; outline: none; }
 
-.outs { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; }
+.outs { flex: 0 0 auto; display: flex; align-items: center; gap: 9px; }
 .meter { display: flex; flex-direction: column; align-items: center; }
 .mbars { position: relative; display: flex; gap: 3px; height: 38px; padding-top: 0; }
 .mbar { position: relative; width: 6px; height: 38px; border-radius: 2px; overflow: hidden;
@@ -112,7 +112,11 @@ input { -webkit-user-select: text; user-select: text; font-family: var(--sans); 
 .clip { position: absolute; left: 50%; top: -6px; width: 15px; height: 3px; margin-left: -7.5px; border-radius: 2px; background: #3a1630; }
 .clip.on { background: #ff4d6d; box-shadow: 0 0 8px #ff4d6d; }
 .meter .cap, .vox .cap { margin-top: 3px; font-size: 10px; letter-spacing: .14em; color: var(--dim); line-height: 13px; }
-.vox { display: flex; flex-direction: column; align-items: center; width: 50px; }
+.vox { display: flex; flex-direction: column; align-items: center; width: 46px; }
+.lim { height: 16px; line-height: 14px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--line2); font-size: 10px; font-weight: 700;
+  letter-spacing: .08em; color: var(--dim2); white-space: nowrap; cursor: default; }
+.lim.on { color: #ffb648; border-color: rgba(255, 182, 72, .65); background: rgba(255, 182, 72, .12); box-shadow: 0 0 10px rgba(255, 182, 72, .35); }
+.lim.hot { color: #ff5d78; border-color: rgba(255, 77, 109, .8); background: rgba(255, 77, 109, .16); box-shadow: 0 0 12px rgba(255, 77, 109, .55); }
 .vox b { font: 600 19px/24px var(--mono); color: var(--ac); text-shadow: 0 0 10px var(--ac-a); }
 .vox b.z { color: var(--dim2); text-shadow: none; }
 
@@ -222,6 +226,8 @@ input { -webkit-user-select: text; user-select: text; font-family: var(--sans); 
 .dd::after { content: ""; position: absolute; right: 6px; top: 8px; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent;
   border-top: 4px solid var(--dim); }
 .dd:hover { border-color: var(--ac-a); }
+.ctl .dd { padding: 0 13px 0 5px; font-size: 10.5px; }
+.ctl .dd::after { right: 5px; }
 .dd:hover::after { border-top-color: var(--ac); }
 
 /* stepper */
@@ -342,6 +348,11 @@ input { -webkit-user-select: text; user-select: text; font-family: var(--sans); 
 .mnote b { color: #ffb648; }
 .lcd .nt { fill: var(--ac); }
 .gcap { font-size: 10px; color: var(--dim2); white-space: nowrap; }
+.vsel { position: absolute; left: 6px; top: 4px; display: none; gap: 5px; font: 700 10px/12px var(--mono); color: var(--dim2); }
+.vsel b { font-weight: 700; }
+.vsel b.cur { color: #fff; text-shadow: 0 0 6px var(--ac), 0 0 10px var(--ac); }
+.vowel .vsel { display: flex; }
+.vowel .mk { display: none; }
 .arpL { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: space-evenly; }
 </style>
 </head>
@@ -496,6 +507,7 @@ function markWatchers(p) {
   p.watchers.forEach(function (f) { dirtyFns.add(f); });
   if (!dirtyQueued) { dirtyQueued = true; raf(flushWatchers); }
 }
+function schedule(fn) { dirtyFns.add(fn); if (!dirtyQueued) { dirtyQueued = true; raf(flushWatchers); } }
 function flushWatchers() {
   dirtyQueued = false;
   var fns = Array.from(dirtyFns); dirtyFns.clear();
@@ -575,12 +587,13 @@ function wheelFor(p) {
 
 /* ================================================================ tooltip */
 var tip = h('div', 'tip'), tipP = null;
-function showTip(el, p, fam) {
-  tipP = p;
+function showTip(el, p, fam) { placeTip(el, p.text, fam); tipP = p; }
+function showTipText(el, text, fam) { placeTip(el, text, fam); tipP = null; }
+function placeTip(el, text, fam) {
   tip.className = 'tip show f-' + (fam || 'ice');
-  tip.textContent = p.text;
-  var r = el.getBoundingClientRect();
-  var x = clamp((r.left + r.width / 2) / scale, 44, W - 44), y = r.top / scale - 4;
+  tip.textContent = text;
+  var r = el.getBoundingClientRect(), half = Math.max(44, tip.offsetWidth / 2 + 6);
+  var x = clamp((r.left + r.width / 2) / scale, half, W - half), y = r.top / scale - 4;
   if (y < 26) y = r.bottom / scale + 26;
   tip.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
 }
@@ -1023,6 +1036,12 @@ function buildTop() {
     return { cov: cov, pk: pk, lvl: 0, hold: 0, holdT: 0, shownC: -1, shownP: -1 };
   });
   h('div', 'cap', met, 'OUT');
+  var lim = h('div', 'lim', outs, 'LIMIT');
+  lim.dataset.ui = 'limit';
+  ui.lim = lim;
+  ui.limLevel = 0; ui.limPeak = 0; ui.limPeakT = -1e9; ui.limT = -1e9;
+  lim.addEventListener('pointerenter', function () { ui.limHover = true; showTipText(lim, limitText(), 'fx'); });
+  lim.addEventListener('pointerleave', function () { ui.limHover = false; hideTip(); });
   var vox = h('div', 'vox', outs);
   ui.voices = h('b', 'z', vox, '0');
   h('div', 'cap', vox, 'VOICES');
@@ -1222,6 +1241,7 @@ function oscModule(parent, pre, title, isB) {
 function iconPath(d) { return function () { var sv = s('svg', { width: 15, height: 10, viewBox: '0 0 18 12' }); s('path', { d: d }, sv); return sv; }; }
 function subModule(parent) {
   var m = mod(parent, { id: 'sub', title: 'SUB', fam: 'osc', groups: ['Sub'] });
+  m.root.style.flex = '0 0 92px';
   seg(m.head, 'sub.wave', {
     icons: [iconPath('M1 6C3.5-1 6.5-1 9 6s5.5 7 8 0'), iconPath('M1 10V2h8v8h8V2'), iconPath('M1 10 5 2l4 8 4-8 4 8')]
   });
@@ -1236,6 +1256,9 @@ function noiseModule(parent) {
   knob(r, 'noise.level');
   knob(r, 'noise.color');
   m.auto = r;
+  var r2 = kr(m.body, 'c');
+  var pf = led(r2, 'noise.postFilter', 'POST FILTER');
+  pf.title = 'Noise skips the filter: clicks and hats whatever the cutoff';
 }
 
 function filterMag(type, w, q) {
@@ -1251,6 +1274,26 @@ function filterMag(type, w, q) {
     default: return lp(q) * lp(0.6);
   }
 }
+// Vowel filter: the cutoff sweeps u-o-a-e-i over 200 Hz..4 kHz. Formants (F1..F3) are interpolated
+// between neighbouring vowels; the position comes from the cutoff text the bridge formats.
+var VOWELS = [['u', 300, 870, 2240], ['o', 570, 840, 2410], ['a', 730, 1090, 2440], ['e', 530, 1840, 2480], ['i', 270, 2290, 3010]];
+function hzFromText(t) {
+  var m = /([\d.]+)\s*(k?)Hz/i.exec(t || '');
+  return m ? parseFloat(m[1]) * (m[2] ? 1000 : 1) : NaN;
+}
+function vowelPos(cutP) {
+  var hz = hzFromText(cutP.text);
+  if (!isFinite(hz) || hz <= 0) return clamp((n01(cutP) - 0.333) / 0.4337 * 4, 0, 4);   // text not in yet: rough
+  return clamp(4 * Math.log(hz / 200) / Math.log(20), 0, 4);
+}
+function vowelMag(f, pos, q) {
+  var i0 = Math.min(3, Math.floor(pos)), fr = pos - i0, sum = 0, gains = [1, 0.62, 0.38];
+  for (var k = 1; k <= 3; k++) {
+    var F = Math.exp(Math.log(VOWELS[i0][k]) * (1 - fr) + Math.log(VOWELS[i0 + 1][k]) * fr), u = f / F - F / f;
+    sum = Math.max(sum, gains[k - 1] / Math.sqrt(1 + q * q * u * u));   // strongest formant: clean dips between peaks
+  }
+  return sum;
+}
 function filterModule(parent) {
   var m = mod(parent, { id: 'filter', title: 'FILTER', fam: 'flt', w: 256, groups: ['Filter'] });
   dd(m.head, 'filter.type', { w: 76 });
@@ -1264,6 +1307,8 @@ function filterModule(parent) {
   var mk = s('line', { 'class': 'mk', y1: 0, y2: L.h }, L.svg);
   var fill = s('path', { fill: 'url(#gf-flt)' }, L.svg);
   var glow = s('path', { 'class': 'wg' }, L.svg), line = s('path', { 'class': 'wv' }, L.svg);
+  var vsel = h('div', 'vsel', L.box), vEls = VOWELS.map(function (v) { return h('b', null, vsel, v[0]); });
+  vsel.dataset.ui = 'vowel';
   var r1 = kr(m.body, 'sa end'), r2 = kr(m.body, 'sa');
   knob(r1, 'filter.cutoff', { big: true, w: 72 });
   knob(r1, 'filter.res', { big: true, w: 72 });
@@ -1272,21 +1317,33 @@ function filterModule(parent) {
   knob(r2, 'filter.key', { w: 72 });
   knob(r2, 'filter.vel', { w: 72 });
   m.auto = r2;
-  watch(['filter.type', 'filter.cutoff', 'filter.res'], function () {
-    var type = Math.round(V('filter.type')), c = n01(byKey.get('filter.cutoff') || { min: 0, max: 1, value: .8 }), res = V('filter.res');
-    var q = 0.62 + Math.pow(res, 1.5) * (type === 5 ? 12 : 9);
+  var cutP = byKey.get('filter.cutoff') || { min: 0, max: 1, value: .8, text: '' }, curVowel = -1;
+  function draw() {
+    var type = Math.round(V('filter.type')), c = n01(cutP), res = V('filter.res'), vowel = type === 6;
+    var q = 0.62 + Math.pow(res, 1.5) * (type === 5 ? 12 : 9), pos = vowel ? vowelPos(cutP) : 0, vq = 7 + res * 16;
     var pts = [], N = 120;
     for (var i = 0; i <= N; i++) {
       var x = i / N, w = Math.pow(1000, x - c);
-      var db = 20 * Math.log(Math.max(1e-6, filterMag(type, w, q))) / Math.LN10;
+      var mag = vowel ? vowelMag(20 * Math.pow(1000, x), pos, vq) * 3.2 : filterMag(type, w, q);
+      var db = 20 * Math.log(Math.max(1e-6, mag)) / Math.LN10;
       pts.push([x * L.w, clamp(4 + (24 - db) / 72 * (L.h - 4), 2, L.h + 2)]);
+    }
+    m.root.classList.toggle('vowel', vowel);
+    var vi = vowel ? Math.round(pos) : -1;
+    if (vi !== curVowel) {
+      if (vEls[curVowel]) vEls[curVowel].className = '';
+      curVowel = vi;
+      if (vEls[vi]) vEls[vi].className = 'cur';
     }
     var d = pathFrom(pts);
     line.setAttribute('d', d); glow.setAttribute('d', d);
     fill.setAttribute('d', d + 'L' + L.w + ' ' + (L.h + 2) + 'L0 ' + (L.h + 2) + 'Z');
     var cx = (c * L.w).toFixed(1);
     mk.setAttribute('x1', cx); mk.setAttribute('x2', cx);
-  });
+  }
+  watch(['filter.type', 'filter.cutoff', 'filter.res'], draw);
+  // the vowel position follows the cutoff text, which arrives after the value
+  if (cutP.views) cutP.views.push({ render: function () {}, text: function () { if (Math.round(V('filter.type')) === 6) schedule(draw); } });
 }
 
 function voiceModule(parent) {
@@ -1483,8 +1540,8 @@ function buildEffects(pg) {
   dd(m.head, 'delay.mode', { w: 88 });
   led(m.head, 'delay.sync', 'SYNC');
   r1 = kr(m.body, 'sa'); r2 = kr(m.body, 'sa');
-  var tl = knob(r1, 'delay.timeL'), dl = ddCell(r1, 'delay.divL', { w: 61, ddw: 58 });
-  var tr = knob(r1, 'delay.timeR'), dr = ddCell(r1, 'delay.divR', { w: 61, ddw: 58 });
+  var tl = knob(r1, 'delay.timeL'), dl = ddCell(r1, 'delay.divL', { w: 61, ddw: 60 });
+  var tr = knob(r1, 'delay.timeR'), dr = ddCell(r1, 'delay.divR', { w: 61, ddw: 60 });
   knob(r1, 'delay.feedback'); knob(r1, 'delay.mix'); knob(r1, 'delay.width');
   knob(r2, 'delay.lowCut'); knob(r2, 'delay.highCut'); knob(r2, 'delay.mod'); knob(r2, 'delay.duck');
   m.auto = r2;
@@ -1822,7 +1879,25 @@ function applyPoll(r) {
     if (vc !== ui.voicesShown) { ui.voicesShown = vc; ui.voices.textContent = vc; ui.voices.className = vc === '0' ? 'z' : ''; }
   }
 }
+function limitText() {
+  return ui.limLevel ? 'Output limiter reducing by ' + ui.limPeak.toFixed(1) + ' dB: lower Volume' : 'Output limiter idle';
+}
+// LIMIT lights when the output limiter takes more than 0.5 dB, held 400 ms so short hits show; red over 3 dB
+function updLimit(db, t) {
+  db = +db || 0;
+  if (db > 0.5) {
+    ui.limT = t;
+    if (db >= ui.limPeak || t - ui.limPeakT > 400) { ui.limPeak = db; ui.limPeakT = t; }
+  }
+  var level = t - ui.limT < 400 ? (ui.limPeak > 3 && t - ui.limPeakT < 400 ? 2 : 1) : 0;
+  if (level !== ui.limLevel) {
+    ui.limLevel = level;
+    ui.lim.className = 'lim' + (level ? ' on' : '') + (level === 2 ? ' hot' : '');
+  }
+  if (ui.limHover) { var tx = limitText(); if (tip.textContent !== tx) tip.textContent = tx; }
+}
 function updMeter(mt, t) {
+  if (ui.lim) updLimit(mt.limit, t);
   var clip = false;
   [mt.l, mt.r].forEach(function (lin, i) {
     var b = ui.meter[i];

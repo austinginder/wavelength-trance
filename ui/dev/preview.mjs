@@ -428,6 +428,70 @@ await page.screenshot({ path: path.join(outDir, 'keyboard-on@2x.png'), clip: { x
 await key('keyup', 'KeyA'); await key('keyup', 'KeyD'); await key('keyup', 'KeyG');
 await key('keyup', 'CapsLock', { modifierCapsLock: false });
 
+// ---- output limiter light
+const limState = () => page.evaluate(() => document.querySelector('[data-ui="limit"]').className);
+await page.evaluate(() => { window.__wtMock.limit = 0; });
+await sleep(500);
+const l0 = await limState();
+await page.evaluate(() => { window.__wtMock.limit = 1.2; });
+await sleep(120);
+const l1 = await limState();
+await page.evaluate(() => { window.__wtMock.limit = 4.5; });
+await sleep(120);
+const l2 = await limState();
+await page.hover('[data-ui="limit"]');
+await sleep(80);
+const limTip = await page.evaluate(() => { const t = document.querySelector('.tip.show'); if (!t) return null; const r = t.getBoundingClientRect(); return { text: t.textContent, inside: r.left >= 0 && r.right <= 1200 && r.top >= 0 }; });
+await page.screenshot({ path: path.join(outDir, 'limit-on@2x.png'), clip: { x: 860, y: 0, width: 340, height: 100 } });
+await page.evaluate(() => { window.__wtMock.limit = 0; });
+await sleep(250);
+const lHeld = await limState();
+await sleep(400);
+const lOff = await limState();
+await page.mouse.move(600, 400);
+check(l0 === 'lim' && l1 === 'lim on' && l2 === 'lim on hot' && /reducing by 4\.5 dB: lower Volume/.test(limTip?.text || '') && limTip.inside && lHeld !== 'lim' && lOff === 'lim',
+  `LIMIT light: idle / >0.5 dB / >3 dB red, held ~400 ms, tooltip on canvas (${l0} | ${l1} | ${l2} | held: ${lHeld} | ${lOff}; "${limTip?.text}")`);
+await page.evaluate(() => { window.__wtMock.limit = null; });
+
+// ---- noise post-filter toggle
+await page.evaluate(() => { window.__wtLog.length = 0; });
+await page.click('.ledb[data-key="noise.postFilter"]');
+await sleep(60);
+lg = await page.evaluate(() => window.__wtLog.filter((e) => e[1] === 505));
+check(lg.length === 3 && lg[1][2] === 1, `POST FILTER toggles noise.postFilter (${JSON.stringify(lg)})`);
+
+// ---- vowel filter: formant picture + current vowel letter from the cutoff text
+await page.click('.dd[data-key="filter.type"]');
+await page.click('.menu .mi:has-text("Vowel")');
+const vowelAt = async (hz) => {
+  await page.evaluate((v) => window.__wtMock.emit('filter.cutoff', v), Math.log(hz / 20) / Math.log(1000));
+  await sleep(150);
+  return page.evaluate(() => document.querySelector('[data-ui="vowel"] b.cur')?.textContent);
+};
+const vowels = [await vowelAt(200), await vowelAt(420), await vowelAt(730), await vowelAt(1900), await vowelAt(4000)];
+const vowelShown = await page.evaluate(() => getComputedStyle(document.querySelector('[data-ui="vowel"]')).display !== 'none');
+await vowelAt(730);
+await page.screenshot({ path: path.join(outDir, 'filter-vowel@2x.png'), clip: { x: 670, y: 70, width: 260, height: 230 } });
+check(vowelShown && vowels.join('') === 'uoaei', `Vowel type shows u/o/a/e/i across 200 Hz..4 kHz (${vowels.join(' ')})`);
+await page.click('.dd[data-key="filter.type"]');
+await page.click('.menu .mi:has-text("LP 24")');
+await sleep(80);
+const vowelHidden = await page.evaluate(() => getComputedStyle(document.querySelector('[data-ui="vowel"]')).display === 'none');
+check(vowelHidden, 'vowel letters hide for other filter types');
+
+// ---- the longest division labels fit every stepper/dropdown
+const divKeys = ['lfo1.div', 'lfo2.div', 'arp.div', 'gate.div', 'pump.div', 'delay.divL', 'delay.divR'];
+await page.evaluate(() => { window.__wtMock.emit('lfo1.sync', 1); window.__wtMock.emit('delay.sync', 1); });
+for (const label of ['32 bars', '16 bars', '1/16 D', '1/32 T']) {
+  await page.evaluate(([keys, label]) => keys.forEach((k) => window.wtGetParams().then((l) => { const p = l.find((x) => x.key === k); window.__wtMock.emit(k, p.labels.indexOf(label)); })), [divKeys, label]);
+  await sleep(150);
+  const probs = [];
+  for (const t of ['fx', 'gate', 'arp']) { await page.click(`.tab[data-tab="${t}"]`); await sleep(60); probs.push(...await layoutProblems()); }
+  check(probs.length === 0, `division "${label}" fits everywhere` + (probs.length ? ':\n      ' + probs.join('\n      ') : ''));
+}
+await page.click('.tab[data-tab="gate"]');
+await page.screenshot({ path: path.join(outDir, 'divisions-32bars@2x.png') });
+
 // ---- tab persistence
 await page.click('.tab[data-tab="arp"]');
 await page.reload();
