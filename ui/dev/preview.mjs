@@ -272,6 +272,14 @@ await page.evaluate(() => window.__wtMock.emit('arp.patternLength', 12));
 await sleep(150);
 const arpDim = await page.evaluate(() => document.querySelectorAll('.ast.beyond').length);
 check(arpDim === 4, `arp.patternLength=12 dims 4 cells (${arpDim})`);
+// accent amount scales the accent bars
+const accH = () => page.evaluate(() => getComputedStyle(document.querySelector('.ast.acc .asc i') || document.body).height);
+await page.click('.ast[data-key="arp.step1"] .asc');   // On -> Accent
+await page.evaluate(() => window.__wtMock.emit('arp.accent', 0)); await sleep(120);
+const h0 = await accH();
+await page.evaluate(() => window.__wtMock.emit('arp.accent', 1)); await sleep(120);
+const h1 = await accH();
+check(parseFloat(h0) === 14 && parseFloat(h1) === 24, `accent bars scale with arp.accent (${h0} at 0%, ${h1} at 100%)`);
 await page.click('[data-ui="presetMenu"]');
 await page.click('.menu .mi:has-text("Psy Arp")');
 await sleep(400);

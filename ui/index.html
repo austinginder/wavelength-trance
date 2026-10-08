@@ -306,7 +306,7 @@ input { -webkit-user-select: text; user-select: text; font-family: var(--sans); 
 .asc i { position: absolute; left: 4px; right: 4px; bottom: 4px; height: 11px; border-radius: 3px; display: none;
   background: linear-gradient(180deg, rgba(177, 146, 255, .9), rgba(177, 146, 255, .5)); }
 .ast.on .asc i { display: block; }
-.ast.acc .asc i { display: block; height: 24px; background: linear-gradient(180deg, #fff, var(--ac)); box-shadow: 0 0 10px var(--ac-a); }
+.ast.acc .asc i { display: block; height: var(--acc-h, 21px); opacity: var(--acc-o, .85); background: linear-gradient(180deg, #fff, var(--ac)); box-shadow: 0 0 10px var(--ac-a); }
 .ast.acc .asc { border-color: var(--ac-a); background: #141236; }
 .ast.rest .asc::after { content: ""; position: absolute; left: 12px; right: 12px; top: 15px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, .14); }
 .ast:hover .asc { border-color: var(--ac); }
@@ -1673,9 +1673,10 @@ function buildArp(pg) {
   var r2 = kr(left, 'sa');
   stepCell(r2, 'arp.div', { w: 112, sw: 104, label: 'Rate' });
   segCell(r2, 'arp.octaves', { w: 116, sw: 112 });
-  knob(r2, 'arp.gate', { w: 64 });
-  knob(r2, 'arp.swing', { w: 64 });
-  knob(r2, 'arp.patternLength', { w: 64 });
+  knob(r2, 'arp.gate', { w: 60 });
+  knob(r2, 'arp.swing', { w: 60 });
+  knob(r2, 'arp.patternLength', { w: 60 });
+  knob(r2, 'arp.accent', { w: 60 });
   m.auto = r2;
 
   var right = h('div', 'arpL', m.body);
@@ -1690,7 +1691,7 @@ function buildArp(pg) {
     var x = Math.round(8 + (L.w - 16) * i / 16) + 0.5;
     s('line', { 'class': i % 4 ? 'gl' : 'gm', x1: x, y1: 0, x2: x, y2: L.h }, g);
   }
-  var keys = ['arp.mode', 'arp.octaves', 'arp.gate', 'arp.swing', 'arp.div', 'arp.latch', 'arp.patternLength'];
+  var keys = ['arp.mode', 'arp.octaves', 'arp.gate', 'arp.swing', 'arp.div', 'arp.latch', 'arp.patternLength', 'arp.accent'];
   for (i = 1; i <= 16; i++) keys.push('arp.step' + i);
   watch(keys, function () {
     var mode = Math.round(V('arp.mode')), oct = clamp(Math.round(V('arp.octaves')), 1, 4), gate = V('arp.gate'), sw = V('arp.swing');
@@ -1708,6 +1709,7 @@ function buildArp(pg) {
     var rowH = Math.max(4, Math.min(9, (bot - top) / (hiN - loN + 1) * 2));
     function y(n) { return bot - (n - loN) / Math.max(1, hiN - loN) * (bot - top - rowH) - rowH; }
     while (notes.firstChild) notes.removeChild(notes.firstChild);
+    var accOp = byKey.has('arp.accent') ? (0.55 + 0.45 * V('arp.accent')).toFixed(2) : '1';
     var played_ = 0;
     for (var st = 0; st < 16; st++) {
       // the pattern runs under the note order: a rest skips the step and the order waits
@@ -1717,7 +1719,8 @@ function buildArp(pg) {
       var ns = mode === 6 ? asc : mode === 5 ? [asc[Math.floor(rnd(played_ + 5) * asc.length)]] : [seq[played_ % seq.length]];
       played_++;
       for (var j = 0; j < ns.length; j++) {
-        s('rect', { 'class': 'nt' + (state === 2 ? ' acc' : ''), x: x0.toFixed(1), y: y(ns[j]).toFixed(1), width: w.toFixed(1), height: rowH.toFixed(1), rx: 2 }, notes);
+        var rc = s('rect', { 'class': 'nt' + (state === 2 ? ' acc' : ''), x: x0.toFixed(1), y: y(ns[j]).toFixed(1), width: w.toFixed(1), height: rowH.toFixed(1), rx: 2 }, notes);
+        if (state === 2) rc.style.opacity = accOp;
       }
     }
     var dp = byKey.get('arp.div');
@@ -1777,6 +1780,12 @@ function buildArpSteps(parent) {
   watch(['arp.patternLength'], function () {
     var n = byKey.has('arp.patternLength') ? Math.round(V('arp.patternLength')) : 16;
     arpCells.forEach(function (c, i) { c.st.classList.toggle('beyond', i >= n); });
+  });
+  // accent bars grow and brighten with arp.accent (how hard accents hit); always taller than On (11px)
+  watch(['arp.accent'], function () {
+    var a = byKey.has('arp.accent') ? V('arp.accent') : 0.65;
+    wrap.style.setProperty('--acc-h', (14 + 10 * a).toFixed(1) + 'px');
+    wrap.style.setProperty('--acc-o', (0.62 + 0.38 * a).toFixed(2));
   });
 }
 

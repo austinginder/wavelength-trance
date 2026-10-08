@@ -120,6 +120,7 @@
   pct(1105, 'arp.swing', 'Swing', 'Arp', 0);
   bo(1106, 'arp.latch', 'Latch', 'Arp', false);
   int(1107, 'arp.patternLength', 'Pattern', 'Arp', 1, 16, 16);
+  pct(1108, 'arp.accent', 'Accent', 'Arp', 0.65);
   for (var ai = 0; ai < 16; ai++) en(1120 + ai, 'arp.step' + (ai + 1), 'Step ' + (ai + 1), 'Arp', ['Rest', 'On', 'Accent'], 1);
   bo(1200, 'gate.on', 'Gate', 'Trance Gate', false);
   en(1201, 'gate.div', 'Rate', 'Trance Gate', DIV_NAMES, DIV_NAMES.indexOf('1/16'));
