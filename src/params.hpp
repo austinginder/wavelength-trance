@@ -95,7 +95,7 @@ enum : uint32_t {
     Lfo2Shape = 820, Lfo2Sync, Lfo2Rate, Lfo2Div, Lfo2Retrig, Lfo2Delay,
     Macro1 = 900, Macro2, Macro3, Macro4,
     MatrixBase = 1000,  // slot n: src = 1000+3n, dst = +1, amt = +2
-    ArpOn = 1100, ArpMode_, ArpDiv, ArpOctaves, ArpGate, ArpSwing, ArpLatch, ArpPatternLength,
+    ArpOn = 1100, ArpMode_, ArpDiv, ArpOctaves, ArpGate, ArpSwing, ArpLatch, ArpPatternLength, ArpAccent,
     ArpStepBase = 1120,  // step n = 1120+n: Rest, On or Accent
     GateOn = 1200, GateDiv, GateSteps, GateLength, GateAttack, GateRelease, GateDepth, GatePostFx,
     GateStepBase = 1220,  // step n = 1220+n

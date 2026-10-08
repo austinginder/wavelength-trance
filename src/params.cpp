@@ -197,6 +197,8 @@ std::vector<ParamDef> build() {
     b.bo(ArpLatch, "arp.latch", "Latch", "Arp", false);
     // A rhythm under the note order: rests skip a step (the order waits), accents play louder.
     b.in(ArpPatternLength, "arp.patternLength", "Pattern", "Arp", 1, kArpSteps, 16);
+    // how hard accent steps hit: up to +7 dB and a filter kick at 100%
+    b.pct(ArpAccent, "arp.accent", "Accent", "Arp", 0.65);
     for (int i = 0; i < kArpSteps; ++i)
         b.en(ArpStepBase + i, keep("arp.step" + std::to_string(i + 1)), keep("Step " + std::to_string(i + 1)), "Arp",
              {"Rest", "On", "Accent"}, ArpStepOn);

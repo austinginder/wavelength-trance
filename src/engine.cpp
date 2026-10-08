@@ -164,6 +164,7 @@ void Engine::readSettings() {
     arp.gate = real(P::ArpGate);
     arp.swing = real(P::ArpSwing);
     arp.patternLength = std::clamp(integer(P::ArpPatternLength), 1, kArpSteps);
+    arp.accent = real(P::ArpAccent);
     for (int i = 0; i < kArpSteps; ++i) arp.steps[i] = uint8_t(std::clamp(integer(P::ArpStepBase + i), 0, 2));
     if (arpOn != arp.on) {
         // switching the arp hands the held keys over between the arp and the voices
@@ -321,7 +322,7 @@ Voice* Engine::allocateVoice() {
     return quietest;
 }
 
-void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId, bool accent) {
+void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId, float accent) {
     bool anyHeld = std::any_of(voices.begin(), voices.end(), [](const Voice& v) { return v.active && v.held; });
     if (voiceMode == ModePoly) {
         for (auto& v : voices)  // same key again: let the old one ring out
@@ -436,13 +437,13 @@ void Engine::arpStep(double beat) {
     const float gateLen = clampf(arp.gate + globalDst[DstArpGate], 0.05f, 1.0f);
     const double offBeat = beat + std::max(0.02, double(gateLen)) * stepLen;
     const int step = arp.steps[arpStepCount % uint64_t(arp.patternLength)];
-    auto velocity = [&](float v) { return step == ArpStepAccent ? std::min(1.0f, v + 0.3f) : v; };
+    auto velocity = [&](float v) { return step == ArpStepAccent ? std::min(1.0f, v + 0.45f * arp.accent) : v; };
     if (step == ArpStepRest) {
         // a rest: nothing plays and the note order waits for the next step
     } else if (arp.mode == ArpChord) {
         int octave = int(arpStepCount % uint64_t(arpOctavesNow));
         for (auto& n : arpInput) {
-            voiceNoteOn(n.key + 12 * octave, 0, velocity(n.velocity), -1, step == ArpStepAccent);
+            voiceNoteOn(n.key + 12 * octave, 0, velocity(n.velocity), -1, step == ArpStepAccent ? arp.accent : 0.0f);
             arpSounding.push_back({n.key + 12 * octave, offBeat});
         }
     } else {
@@ -452,7 +453,7 @@ void Engine::arpStep(double beat) {
         else idx = arpIndex % size;
         arpIndex = (idx + 1) % size;
         const auto& n = arpSequence[idx];
-        voiceNoteOn(n.key, 0, velocity(n.velocity), -1, step == ArpStepAccent);
+        voiceNoteOn(n.key, 0, velocity(n.velocity), -1, step == ArpStepAccent ? arp.accent : 0.0f);
         arpSounding.push_back({n.key, offBeat});
     }
     ++arpStepCount;

@@ -36,7 +36,7 @@ void Voice::start(int k, int ch, int32_t id, float vel, float glideFrom, const V
     fadeStep = 0;
     pressure = 0;
     random = rng.bipolar();
-    accent = false;
+    accent = 0;
     driftSemis = s.drift * rng.bipolar() * 0.12f;
     driftCutoff = s.drift * rng.bipolar() * 0.25f;
     targetPitch = float(k);
@@ -215,7 +215,7 @@ void Voice::controlUpdate(const VoiceSettings& s, const GlobalMod& g, int n) {
     noiseToneR.set(200.0f * std::pow(100.0f, s.noiseColor), sr);
 
     // filter
-    float envAmt = clampf(s.envAmt + mods[DstEnvAmount] + (accent ? 0.2f : 0.0f), -1.0f, 1.0f);
+    float envAmt = clampf(s.envAmt + mods[DstEnvAmount] + 0.3f * accent, -1.0f, 1.0f);
     float semis = envAmt * filtEnv.level * 96.0f + s.keyTrack * (float(key) - 60.0f) +
                   s.velTrack * (velocity - 1.0f) * 48.0f + mods[DstCutoff] * 96.0f + driftCutoff * 12.0f;
     float cutoff = s.cutoff * std::exp2(semis / 12.0f);
@@ -228,7 +228,7 @@ void Voice::controlUpdate(const VoiceSettings& s, const GlobalMod& g, int n) {
     hpCoef = 1.0f - std::exp(-kTwoPi * 140.0f / sr);
 
     // amp, pan
-    velGain = (1.0f - s.velocitySens * (1.0f - velocity)) * (accent ? 1.6f : 1.0f);
+    velGain = (1.0f - s.velocitySens * (1.0f - velocity)) * dbToGain(7.0f * accent);
     ampModPrev = ampModNext;
     ampModNext = clampf(1.0f + mods[DstAmp], 0.0f, 2.0f);
     panLPrev = panL;

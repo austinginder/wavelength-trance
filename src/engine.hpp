@@ -46,6 +46,7 @@ struct ArpSettings {
     int mode = ArpUp, octaves = 1;
     float stepBeats = 0.25f, gate = 0.5f, swing = 0;
     int patternLength = 16;
+    float accent = 0.65f;
     uint8_t steps[kArpSteps] = {};  // ArpStep: rest, on, accent
 };
 
@@ -91,7 +92,7 @@ private:
     void readSettings();
     bool glides() const { return vs.glide > 0.0005f || glideRouted; }  // base glide, or a slot modulating it
     Voice* allocateVoice();
-    void voiceNoteOn(int key, int channel, float velocity, int32_t noteId, bool accent = false);
+    void voiceNoteOn(int key, int channel, float velocity, int32_t noteId, float accent = 0);
     void voiceNoteOff(int key, int channel, int32_t noteId);
     void updateGlobalLfos(uint32_t n, double beat);
     void renderVoices(uint32_t offset, uint32_t n);

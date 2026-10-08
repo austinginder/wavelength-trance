@@ -73,7 +73,7 @@ public:
     void fastRelease();  // stolen: fade out in a few ms
     void kill() { active = false; }
     void setPressure(float p) { pressure = p; }
-    void setAccent(bool a) { accent = a; }  // the arp's accent steps: louder, with a filter kick
+    void setAccent(float a) { accent = a; }  // the arp's accent steps (0..1): louder, with a filter kick
 
     // Adds n samples into outL/outR. Returns false when the voice finished.
     bool render(float* outL, float* outR, int n, const VoiceSettings& s, const GlobalMod& g);
@@ -101,7 +101,7 @@ private:
     float subPhase = 0;
 
     float velocity = 1, pressure = 0, random = 0;
-    bool accent = false;
+    float accent = 0;
     float pitch = 60, targetPitch = 60;
     float glideLeft = 0;      // samples until the glide arrives
     bool glideStart = false;  // a glide was requested; it starts at the next control update

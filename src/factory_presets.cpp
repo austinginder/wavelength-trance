@@ -307,7 +307,7 @@ std::vector<FactoryPresetDef> build() {
                      filter("LP 24", 380, 0.25, 0.45, 0.3) + fenv(0, 0.11, 0, 0.05) + amp(0.001, 0.25, 0.35, 0.012) +
                      V{{"dist.on", "On"}, {"dist.type", "Soft"}, {"dist.drive", 0.2}, {"dist.mix", 0.6},
                        {"eq.lowCut", 30.0}} +
-                     mod(1, "Macro 1", "Cutoff", 0.3) + mod(2, "Macro 2", "Env Amount", 0.6) +
+                     mod(1, "Macro 1", "Cutoff", 0.3) + mod(2, "Macro 2", "Env Amount", 0.3) +
                      mod(3, "Macro 3", "Sub Level", 0.4) + mod(4, "Macro 4", "Dist Drive", 0.5)});
 
     p.push_back({"Sub Bass", "Bass", {"Harmonics", "Warmth", "Drive", "Glide"},
@@ -332,7 +332,7 @@ std::vector<FactoryPresetDef> build() {
                      amp(0.001, 0.25, 0.7, 0.08) + V{{"macro2", 0.5}} +
                      V{{"dist.on", "On"}, {"dist.type", "Hard"}, {"dist.drive", 0.4}, {"dist.mix", 0.5},
                        {"eq.lowCut", 30.0}} +
-                     mod(1, "Macro 1", "Cutoff", 0.3) + mod(2, "Macro 2", "Env Amount", 0.3) +
+                     mod(1, "Macro 1", "Cutoff", 0.3) + mod(2, "Macro 2", "Env Amount", 0.6) +
                      mod(3, "Macro 3", "Sub Level", 0.4) + mod(4, "Macro 4", "Dist Drive", 0.5)});
 
     p.push_back({"Anthem Bass", "Bass", {"Brightness", "Space", "Sub", "Glide"},
