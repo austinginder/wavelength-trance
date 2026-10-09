@@ -148,6 +148,17 @@ check(after > before, `drag raised cutoff ${before.toFixed(3)} -> ${after.toFixe
 check(after >= 0.999, 'dragging outside the knob kept going (pointer capture) to the max');
 check(/Hz/.test(tipText), `value tooltip while dragging shows "${tipText}"`);
 
+// ---- chorus mode menu
+await page.evaluate(() => { window.__wtLog.length = 0; });
+await page.click('.dd[data-key="chorus.mode"]');
+await page.click('.menu .mi:has-text("Ensemble")');
+await sleep(60);
+lg = await page.evaluate(() => window.__wtLog.filter((e) => e[1] === 1504));
+const cmText = await page.textContent('.dd[data-key="chorus.mode"]');
+check(lg.length === 3 && lg[1][2] === 1 && cmText === 'Ensemble', `chorus Mode menu sets Ensemble (${JSON.stringify(lg)})`);
+const cmProbs = await layoutProblems();
+check(cmProbs.length === 0, '"Ensemble" fits the Chorus module' + (cmProbs.length ? ':\n      ' + cmProbs.join('\n      ') : ''));
+
 // ---- double-click resets to default
 await page.evaluate(() => { window.__wtLog.length = 0; });
 await page.dblclick('.cell[data-key="filter.cutoff"] .ctl');
@@ -334,7 +345,7 @@ await page.click('.menu .mi:has-text("Pad")');
 await page.click('.pbox .arr:first-child');
 await sleep(300);
 pname = await page.textContent('.pbox .nm');
-check(pname === 'Horizon Pad', `category filter Pad + prev -> ${pname}`);
+check(pname === 'Night Drive Pad', `category filter Pad + prev (from outside the list) -> last Pad: ${pname}`);
 // tweak, then the EDITED flag shows
 const lv = await page.locator('.cell[data-key="oscA.level"] .ctl').boundingBox();
 await page.mouse.move(lv.x + lv.width / 2, lv.y + lv.height / 2);

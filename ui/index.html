@@ -1515,23 +1515,28 @@ function buildBottom() {
   selectTab(saved && pageEls[saved] ? saved : 'fx');
 }
 
-function fxModule(parent, id, title, cols, power, group) {
-  return mod(parent, { id: id, title: title, fam: 'fx', w: cols * 61 + 18, cw: 61, power: power, groups: [group] });
+function fxModule(parent, id, title, cols, power, group, cw, w) {
+  cw = cw || 61;
+  return mod(parent, { id: id, title: title, fam: 'fx', w: w || cols * cw + 18, cw: cw, power: power, groups: [group] });
 }
 function buildEffects(pg) {
   var m, r1, r2;
-  m = fxModule(pg, 'dist', 'DISTORTION', 2, 'dist.on', 'Distortion');
+  m = fxModule(pg, 'dist', 'DISTORTION', 2, 'dist.on', 'Distortion', 58);
   r1 = kr(m.body, 'sa'); r2 = kr(m.body, 'sa');
-  ddCell(r1, 'dist.type', { w: 61, ddw: 58 });
+  ddCell(r1, 'dist.type', { w: 58, ddw: 56 });
   knob(r1, 'dist.drive'); knob(r2, 'dist.tone'); knob(r2, 'dist.mix');
   m.auto = r2;
 
-  m = fxModule(pg, 'chorus', 'CHORUS', 2, 'chorus.on', 'Chorus');
+  // a little wider than the other 2-column modules, so "Ensemble" fits the Mode menu beside Mix
+  m = fxModule(pg, 'chorus', 'CHORUS', 2, 'chorus.on', 'Chorus', 61, 160);
   r1 = kr(m.body, 'sa'); r2 = kr(m.body, 'sa');
-  knob(r1, 'chorus.rate'); knob(r1, 'chorus.depth'); knob(r2, 'chorus.mix');
+  knob(r1, 'chorus.rate'); knob(r1, 'chorus.depth');
+  var cm = ddCell(r2, 'chorus.mode', { w: 78, ddw: 76 });
+  cm.title = 'Classic: stereo chorus. Ensemble: Juno-60 style, darker, opposite sweeps per side';
+  knob(r2, 'chorus.mix');
   m.auto = r2;
 
-  m = fxModule(pg, 'phaser', 'PHASER', 2, 'phaser.on', 'Phaser');
+  m = fxModule(pg, 'phaser', 'PHASER', 2, 'phaser.on', 'Phaser', 58);
   r1 = kr(m.body, 'sa'); r2 = kr(m.body, 'sa');
   knob(r1, 'phaser.rate'); knob(r1, 'phaser.depth'); knob(r2, 'phaser.feedback'); knob(r2, 'phaser.mix');
   m.auto = r2;
@@ -1557,7 +1562,7 @@ function buildEffects(pg) {
   ['lowCut', 'width', 'mix'].forEach(function (k) { knob(r2, 'reverb.' + k); });
   m.auto = r2;
 
-  m = fxModule(pg, 'eq', 'EQ', 2, null, 'EQ');
+  m = fxModule(pg, 'eq', 'EQ', 2, null, 'EQ', 58);
   r1 = kr(m.body, 'sa'); r2 = kr(m.body, 'sa');
   knob(r1, 'eq.lowCut'); knob(r1, 'eq.highCut'); knob(r2, 'eq.lowGain'); knob(r2, 'eq.highGain');
   m.auto = r2;

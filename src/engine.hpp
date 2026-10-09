@@ -33,7 +33,7 @@ struct FxSettings {
     struct { bool on, post; bool steps[kGateSteps]; int numSteps; float stepBeats, length, attack, release, depth; } gate{};
     struct { bool on; float periodBeats, depth, release; } pump{};
     struct { bool on; int type; float drive, tone, mix; } dist{};
-    struct { bool on; float rate, depth, mix; } chorus{};
+    struct { bool on; float rate, depth, mix; int mode; } chorus{};
     struct { bool on; float rate, depth, feedback, mix; } phaser{};
     struct { bool on; int mode; float timeL, timeR, feedback, lowCut, highCut, mix, width, mod, duck; } delay{};
     struct { bool on; float size, decay, predelay, damp, lowCut, mix, width; } reverb{};
@@ -119,6 +119,9 @@ private:
     float globalDst[DstCount] = {};
     int voiceMode = ModePoly, polyphony = 12;
     bool glideRouted = false;
+    // Which notes mirror their unison stereo layout: a seeded coin per voice start (strict alternation
+    // lines up with repeating patterns, so the same pitches would always land on the same side).
+    Rng mirrorCoin{0x5EEDu};
     int arpOctavesNow = 1;  // the Arp Octaves parameter plus its modulation
     float bendRange = 2;
     std::atomic<bool> settingsDirty{true};  // set from the main thread on preset loads

@@ -108,7 +108,11 @@ struct Delay {
                     const float hop = std::sqrt(std::max(g, 0.0f));
                     inL = loop(hpL, lpL, 0.5f * (xl + xr) + hop * oR);
                     inR = undenorm(hop * oL);
-                    wl = oL;
+                    // The left line carries the louder half of every echo pair, so ping-pong leans left
+                    // by 10*log10(1/g) dB. Easing the left echoes by g^(1/4) halves that lean while every
+                    // echo stays quieter than the one before (a full balance would make them pairs). It fades
+                    // in over feedback 0..0.25, since at 0 the single left echo is all there is.
+                    wl = oL * lerp(1.0f, std::sqrt(hop), std::min(1.0f, 4.0f * std::max(g, 0.0f)));
                     wr = oR;
                 } else if (curMode == DelayStereo) {
                     inL = loop(hpL, lpL, xl + g * oL);

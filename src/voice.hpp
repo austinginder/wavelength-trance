@@ -74,6 +74,9 @@ public:
     void kill() { active = false; }
     void setPressure(float p) { pressure = p; }
     void setAccent(float a) { accent = a; }  // the arp's accent steps (0..1): louder, with a filter kick
+    // Alternate notes mirror the unison stereo layout (set before start()), so retriggered unisons, whose
+    // fixed start phases put the same small imbalance on one side, average out across a phrase.
+    void setMirror(bool m) { mirror = m; }
 
     // Adds n samples into outL/outR. Returns false when the voice finished.
     bool render(float* outL, float* outR, int n, const VoiceSettings& s, const GlobalMod& g);
@@ -102,6 +105,7 @@ private:
 
     float velocity = 1, pressure = 0, random = 0;
     float accent = 0;
+    bool mirror = false;
     float pitch = 60, targetPitch = 60;
     float glideLeft = 0;      // samples until the glide arrives
     bool glideStart = false;  // a glide was requested; it starts at the next control update

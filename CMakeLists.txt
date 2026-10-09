@@ -131,3 +131,6 @@ target_link_libraries(wt-test-state PRIVATE wt_impl)
 
 add_executable(wt-test-text tests/text_roundtrip.cpp)
 target_link_libraries(wt-test-text PRIVATE wt_core)
+
+add_executable(wt-test-chorus tests/chorus_ensemble.cpp)
+target_include_directories(wt-test-chorus PRIVATE src)

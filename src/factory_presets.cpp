@@ -169,8 +169,11 @@ std::vector<FactoryPresetDef> build() {
                  supersaw("oscA", 3, 0.2, 0.5, 0.35) + V{{"noise.level", 0.08}, {"noise.color", 0.5}} +
                      filter("Vowel", 894, 0.5, 0, 0) + amp(0.02, 0.5, 0.9, 0.4) + vibrato(4, 5.0, 0.3, 0.1) +
                      V{{"lfo2.shape", "Smooth"}, {"lfo2.sync", "Off"}, {"lfo2.rate", 1.5}, {"lfo2.retrig", "Off"}} +
-                     mod(5, "LFO 2", "Cutoff", 0.06) + chorus(0.5, 0.5, 0.4) + hall(0.8, 3.5, 0.3) +
+                     mod(5, "LFO 2", "Cutoff", 0.06) + chorus(0.5, 0.35, 0.2) + hall(0.8, 3.5, 0.3) +
                      brightSpace(1, 0.55) + mod(6, "Macro 3", "Noise Level", 0.3) + mod(7, "Macro 4", "LFO 2 Depth", 2.5) +
+                     // fixed formants pass more of a high note: even the level out across the register
+                     // (this slot was Space -> Delay Mix, and the preset has no delay)
+                     mod(3, "Key", "Amp", -1.2) +
                      mod(8, "Mod Wheel", "LFO 1 Depth", 2.0)});
 
     p.push_back({"Stadium Lead", "Lead", {"Brightness", "Space", "Detune", "Drive"},
@@ -277,7 +280,8 @@ std::vector<FactoryPresetDef> build() {
                    {"voice.drift", 0.5}} +
                      filter("LP 24", 900, 0.2, 0.2, 0.3) + fenv(0.8, 2.0, 0.6, 1.0) + amp(0.4, 1.0, 1.0, 1.5) +
                      V{{"lfo2.shape", "Triangle"}, {"lfo2.sync", "Off"}, {"lfo2.rate", 0.15}, {"lfo2.retrig", "Off"}} +
-                     mod(4, "LFO 2", "Osc B PW", 0.3) + chorus(0.4, 0.5, 0.4) + hall(0.75, 4.0, 0.3) + brightSpace(1) +
+                     mod(4, "LFO 2", "Osc B PW", 0.3) + chorus(0.5, 0.8, 0.5) + V{{"chorus.mode", "Ensemble"}} +
+                     hall(0.75, 4.0, 0.3) + brightSpace(1) +
                      mod(5, "Macro 3", "Osc B PW", 0.5) + mod(6, "Macro 4", "Osc A Detune", 0.4)});
 
     p.push_back({"Midnight Pad", "Pad", {"Brightness", "Space", "Sub", "Resonance"},
@@ -542,6 +546,16 @@ std::vector<FactoryPresetDef> build() {
                      hall(0.7, 2.5, 0.22) + brightSpace(1) + mod(4, "Macro 3", "Osc B Level", 0.5) +
                      mod(5, "Macro 4", "Filter Drive", 0.6)});
 
+    // Added after the first release of the bank: append new presets here so earlier indices stay put.
+    p.push_back({"Night Drive Pad", "Pad", {"Brightness", "Space", "PWM", "Ensemble"},
+                 V{{"oscA.wave", "Saw"}, {"oscB.on", "On"}, {"oscB.wave", "Square"}, {"oscB.pw", 0.3},
+                   {"oscB.level", 0.7}, {"oscB.fine", -7.0}, {"voice.drift", 0.2}} +
+                     filter("LP 24", 1600, 0.15, 0.15, 0.3) + fenv(0.6, 1.5, 0.6, 1.2) + amp(0.3, 1.0, 1.0, 1.6) +
+                     V{{"lfo2.shape", "Triangle"}, {"lfo2.sync", "Off"}, {"lfo2.rate", 0.3}, {"lfo2.retrig", "Off"}} +
+                     mod(4, "LFO 2", "Osc B PW", 0.35) + chorus(0.5, 0.85, 0.5) + V{{"chorus.mode", "Ensemble"}} +
+                     hall(0.85, 5.0, 0.3) + brightSpace(1) + mod(5, "Macro 3", "Osc B PW", 0.5) +
+                     mod(6, "Macro 4", "Chorus Mix", 0.5) + mod(7, "Mod Wheel", "Cutoff", 0.3)});
+
     return p;
 }
 
@@ -557,7 +571,7 @@ const std::vector<std::pair<const char*, double>>& levels() {
         {"Psy Lead", -4.0},
         {"Plucky Lead", -0.5},
         {"Siren Square", -11.0},
-        {"Vox Lead", -6.5},
+        {"Vox Lead", -1.5},
         {"Stadium Lead", -6.0},
         {"Classic Trance Pluck", 2.5},
         {"Glass Pluck", -10.0},
@@ -570,7 +584,7 @@ const std::vector<std::pair<const char*, double>>& levels() {
         {"Trance Strings", -14.5},
         {"Angel Choir", -12.5},
         {"Sky Pad", -9.0},
-        {"Warm Analog Pad", -14.5},
+        {"Warm Analog Pad", -15.5},
         {"Midnight Pad", -8.5},
         {"Swell Pad", -8.0},
         {"Offbeat Bass", 4.5},
@@ -596,12 +610,13 @@ const std::vector<std::pair<const char*, double>>& levels() {
         {"Gated Strings", -12.0},
         {"Sidechain Pad", -8.5},
         {"Eighth Chop", -8.0},
-        {"Noise Riser", 1.0},
+        {"Noise Riser", -5.5},
         {"Downlifter", -5.0},
         {"Laser Zap", -5.5},
         {"Wind Sweep", -8.5},
         {"Trance Piano", -7.5},
         {"Crystal Keys", -7.5},
+        {"Night Drive Pad", -16.0},
         {"M1 Organ", -8.5},
     };
     return table;

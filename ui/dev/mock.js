@@ -145,6 +145,7 @@
   exp(1501, 'chorus.rate', 'Rate', 'Chorus', 0.05, 5, 0.4, 'hz');
   pct(1502, 'chorus.depth', 'Depth', 'Chorus', 0.5);
   pct(1503, 'chorus.mix', 'Mix', 'Chorus', 0.5);
+  en(1504, 'chorus.mode', 'Mode', 'Chorus', ['Classic', 'Ensemble'], 0);
   bo(1600, 'phaser.on', 'Phaser', 'Phaser', false);
   exp(1601, 'phaser.rate', 'Rate', 'Phaser', 0.02, 5, 0.2, 'hz');
   pct(1602, 'phaser.depth', 'Depth', 'Phaser', 0.6);
@@ -273,7 +274,10 @@
       set: { 'noise.level': 0.6, 'filter.type': 2, 'filter.res': 0.6, 'lfo1.shape': 2, 'lfo1.sync': 1, 'lfo1.div': '4 bars', 'mod1.src': 1, 'mod1.dst': 13, 'mod1.amt': 0.9,
         'mod2.src': 6, 'mod2.dst': 'Reverb Mix', 'mod2.amt': 0.5, 'reverb.on': 1 } },
     { name: 'Trance Piano', category: 'Keys', macros: ['', '', '', ''],
-      set: { 'oscA.wave': 2, 'ampEnv.sustain': 0.25, 'ampEnv.decay': 0.55, 'filter.cutoff': 0.7, 'filter.vel': 0.5, 'reverb.on': 1 } }
+      set: { 'oscA.wave': 2, 'ampEnv.sustain': 0.25, 'ampEnv.decay': 0.55, 'filter.cutoff': 0.7, 'filter.vel': 0.5, 'reverb.on': 1 } },
+    { name: 'Night Drive Pad', category: 'Pad', macros: ['Brightness', 'Space', '', ''],
+      set: { 'macro1': 0.5, 'ampEnv.attack': 0.55, 'ampEnv.release': 0.62, 'oscA.unison': 5, 'oscA.detune': 0.2, 'filter.cutoff': 0.58,
+        'chorus.on': 1, 'chorus.mode': 'Ensemble', 'chorus.mix': 0.6, 'reverb.on': 1, 'reverb.mix': 0.4 } }
   ].map(function (p, i) { p.index = i; p.factory = true; return p; });
 
   var preset = { index: 0, name: 'Init', category: 'Init', dirty: false };

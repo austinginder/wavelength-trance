@@ -202,7 +202,7 @@ void Engine::readSettings() {
 
     fx.pump = {flag(P::PumpOn), div(P::PumpDiv), real(P::PumpDepth), real(P::PumpRelease)};
     fx.dist = {flag(P::DistOn), integer(P::DistType_), real(P::DistDrive), real(P::DistTone), real(P::DistMix)};
-    fx.chorus = {flag(P::ChorusOn), real(P::ChorusRate), real(P::ChorusDepth), real(P::ChorusMix)};
+    fx.chorus = {flag(P::ChorusOn), real(P::ChorusRate), real(P::ChorusDepth), real(P::ChorusMix), integer(P::ChorusMode)};
     fx.phaser = {flag(P::PhaserOn), real(P::PhaserRate), real(P::PhaserDepth), real(P::PhaserFeedback),
                  real(P::PhaserMix)};
     bool delaySync = flag(P::DelaySync);
@@ -329,6 +329,7 @@ void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId, f
             if (v.active && !v.stolen && v.key == key) v.release();
         float from = (glides() && lastPitch >= 0 && (vs.glideMode == GlideAlways || anyHeld)) ? lastPitch : -1;
         Voice* v = allocateVoice();
+        v->setMirror((mirrorCoin.nextU32() >> 16) & 1);
         v->start(key, channel, noteId, velocity, from, vs, gmod, ++noteCounter);
         v->setAccent(accent);
         lastPitch = float(key);
@@ -348,6 +349,7 @@ void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId, f
     } else {
         float from = (glides() && vs.glideMode == GlideAlways && lastPitch >= 0) ? lastPitch : -1.0f;
         mono = allocateVoice();
+        mono->setMirror((mirrorCoin.nextU32() >> 16) & 1);
         mono->start(key, channel, noteId, velocity, from, vs, gmod, ++noteCounter);
     }
     mono->setAccent(accent);
@@ -633,7 +635,7 @@ void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
             dist.process(l, r, ni);
         });
         run(2, fx.chorus.on, chorus, L, R, ni, [&](float* l, float* r) {
-            chorus.set(fx.chorus.rate, fx.chorus.depth, c01(fx.chorus.mix + globalDst[DstChorusMix]));
+            chorus.set(fx.chorus.rate, fx.chorus.depth, c01(fx.chorus.mix + globalDst[DstChorusMix]), fx.chorus.mode);
             chorus.process(l, r, ni);
         });
         run(3, fx.phaser.on, phaser, L, R, ni, [&](float* l, float* r) {

@@ -232,6 +232,7 @@ std::vector<ParamDef> build() {
     b.exp(ChorusRate, "chorus.rate", "Rate", "Chorus", 0.05, 5, 0.4, Unit::Hz);
     b.pct(ChorusDepth, "chorus.depth", "Depth", "Chorus", 0.5);
     b.pct(ChorusMix, "chorus.mix", "Mix", "Chorus", 0.5);
+    b.en(ChorusMode, "chorus.mode", "Mode", "Chorus", {"Classic", "Ensemble"}, 0);
 
     b.bo(PhaserOn, "phaser.on", "Phaser", "Phaser", false);
     b.exp(PhaserRate, "phaser.rate", "Rate", "Phaser", 0.02, 5, 0.2, Unit::Hz);

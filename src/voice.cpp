@@ -187,7 +187,7 @@ void Voice::controlUpdate(const VoiceSettings& s, const GlobalMod& g, int n) {
         float det = clampf(o.detune + detDst[i], 0.0f, 1.0f);
         float wid = clampf(o.width + mods[DstWidth], 0.0f, 1.0f);
         if (o.unison != lastUnison[i] || det != lastDetune[i] || o.blend != lastBlend[i] || wid != lastWidth[i]) {
-            osc[i].configure(o.unison, det, o.blend, wid);
+            osc[i].configure(o.unison, det, o.blend, wid, mirror);
             lastUnison[i] = o.unison;
             lastDetune[i] = det;
             lastBlend[i] = o.blend;

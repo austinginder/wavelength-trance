@@ -101,7 +101,7 @@ enum : uint32_t {
     GateStepBase = 1220,  // step n = 1220+n
     PumpOn = 1300, PumpDiv, PumpDepth, PumpRelease,
     DistOn = 1400, DistType_, DistDrive, DistTone, DistMix,
-    ChorusOn = 1500, ChorusRate, ChorusDepth, ChorusMix,
+    ChorusOn = 1500, ChorusRate, ChorusDepth, ChorusMix, ChorusMode,
     PhaserOn = 1600, PhaserRate, PhaserDepth, PhaserFeedback, PhaserMix,
     DelayOn = 1700, DelayMode_, DelaySync, DelayDivL, DelayDivR, DelayTimeL, DelayTimeR, DelayFeedback,
     DelayLowCut, DelayHighCut, DelayMix, DelayWidth, DelayMod, DelayDuck,

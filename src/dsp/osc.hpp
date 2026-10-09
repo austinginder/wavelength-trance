@@ -76,7 +76,9 @@ struct UnisonOsc {
     }
 
     // Recomputes the per-voice pitch ratios and pan/level gains. blend = level of the side voices.
-    void configure(int n, float detune, float blend, float width) {
+    // mirror swaps the stereo layout: alternate notes use it, so retriggered unisons (whose fixed start
+    // phases put the same small imbalance on the same side every note) average out across a phrase.
+    void configure(int n, float detune, float blend, float width, bool mirror = false) {
         count = std::clamp(n, 1, kMaxUnison);
         centre = count / 2;
         float spread = detuneSemis(clampf(detune, 0.0f, 1.0f));
@@ -89,10 +91,11 @@ struct UnisonOsc {
             float level = (count == 1 || i == centre) ? 1.0f : side;
             // voices pair up with their mirror (same |detune|) and each pair splits left/right, alternating
             // which side gets the flat one, so both sides carry the same spread and the same power
-            int mirror = count - 1 - i;
-            float side = (std::min(i, mirror) & 1) ? 1.0f : -1.0f;
-            if (i > mirror) side = -side;
-            float pan = (count == 1 || i == mirror) ? 0.0f : clampf(width, 0.0f, 1.0f) * std::fabs(x) * side;
+            int partner = count - 1 - i;
+            float side = (std::min(i, partner) & 1) ? 1.0f : -1.0f;
+            if (i > partner) side = -side;
+            float pan = (count == 1 || i == partner) ? 0.0f : clampf(width, 0.0f, 1.0f) * std::fabs(x) * side;
+            if (mirror) pan = -pan;
             float angle = (pan + 1.0f) * kPi * 0.25f;
             gainL[i] = level * norm * std::cos(angle) * 1.41421356f;
             gainR[i] = level * norm * std::sin(angle) * 1.41421356f;
