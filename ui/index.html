@@ -1860,6 +1860,7 @@ function slider(parent, key, w) {
 }
 
 /* ================================================================ poll */
+var resyncAt = 0, presetsGen = null;
 function applyPoll(r) {
   if (!r || typeof r !== 'object') return;
   var t = now();
@@ -1869,9 +1870,17 @@ function applyPoll(r) {
       if (!p || gestures.has(p.id)) continue;           // the user is editing it: don't fight
       var v = +c.value;
       if (!isFinite(v)) continue;
-      if (t - p.lastLocal < 300 && v !== p.value) continue; // a stale echo of our own edit
+      // maybe a stale echo of our own edit, maybe the host moving it: the plugin won't send it again,
+      // so ask for every value once the edit has settled
+      if (t - p.lastLocal < 300 && v !== p.value) { resyncAt = p.lastLocal + 300; continue; }
       setValue(p, v, c.text != null ? String(c.text) : null);
     }
+  }
+  if (resyncAt && t >= resyncAt && !gestures.size) { resyncAt = 0; resync(); }
+  // the preset list changed in the plugin (a save in another instance, a load from the host's browser)
+  if (r.presetsGen != null && r.presetsGen !== presetsGen) {
+    if (presetsGen !== null) loadPresets();
+    presetsGen = r.presetsGen;
   }
   if (r.preset && typeof r.preset === 'object') {
     var ps = r.preset, cur = presetState;

@@ -1,6 +1,8 @@
 #include "presets.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -39,6 +41,8 @@ bool resolve(const ParamDef& d, const PresetValue& pv, double& out) {
         return false;
     }
     out = fromReal(d, pv.number);
+    double back = toReal(d, out);
+    if (std::fabs(back - pv.number) > 1e-6 * std::max(1.0, std::fabs(pv.number))) return false;  // out of range
     return true;
 }
 
@@ -70,11 +74,45 @@ std::string fromPath(const fs::path& p) {
 
 std::string sanitizeFileName(const std::string& name) {
     std::string out;
-    for (char c : name) out += (std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos || c < 32) ? '_' : c;
+    for (char c : name) {
+        bool bad = std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos || static_cast<unsigned char>(c) < 32;
+        out += bad ? '_' : c;
+    }
     while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
     if (out.empty()) out = "Untitled";
+    // names Windows keeps for devices, whatever the extension
+    std::string stem = out.substr(0, out.find('.'));
+    for (auto& c : stem) c = char(std::toupper(static_cast<unsigned char>(c)));
+    static const char* const kReserved[] = {"CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6",
+                                            "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6",
+                                            "LPT7", "LPT8", "LPT9"};
+    for (auto* r : kReserved)
+        if (stem == r) return out + "_";
     return out;
 }
+
+// choc's parser recurses once per [ or {: refuse anything nested deeper than a preset ever is
+// before it gets there, so a hostile file can't overflow the stack.
+bool nestingOk(std::string_view json, int maxDepth) {
+    int depth = 0;
+    bool inString = false;
+    for (size_t i = 0; i < json.size(); ++i) {
+        char c = json[i];
+        if (inString) {
+            if (c == '\\') ++i;
+            else if (c == '"') inString = false;
+        } else if (c == '"') {
+            inString = true;
+        } else if (c == '[' || c == '{') {
+            if (++depth > maxDepth) return false;
+        } else if (c == ']' || c == '}') {
+            --depth;
+        }
+    }
+    return true;
+}
+
+constexpr size_t kMaxPresetBytes = 1 << 20;
 
 }  // namespace
 
@@ -86,6 +124,18 @@ const std::vector<Preset>& factoryPresets() {
         return out;
     }();
     return presets;
+}
+
+std::string clipUtf8(std::string_view s, size_t maxChars) {
+    size_t i = 0, chars = 0;
+    while (i < s.size() && chars < maxChars) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 1;
+        if (i + len > s.size()) break;
+        i += len;
+        ++chars;
+    }
+    return std::string(s.substr(0, i));
 }
 
 Preset initPreset() {
@@ -139,19 +189,23 @@ std::string presetToJson(const Preset& preset, bool pretty) {
 }
 
 bool presetFromJson(std::string_view json, Preset& out, std::string* error) {
+    if (json.size() > kMaxPresetBytes || !nestingOk(json, 16)) {
+        if (error) *error = "not a Wavelength Trance preset";
+        return false;
+    }
     try {
         auto root = choc::json::parse(json);
         if (!root.isObject()) throw std::runtime_error("not a JSON object");
         if (root.hasObjectMember("format") && root["format"].isString() && root["format"].getString() != kFormat)
             throw std::runtime_error("not a Wavelength Trance preset");
         Preset p;
-        if (root.hasObjectMember("name") && root["name"].isString()) p.name = std::string(root["name"].getString());
+        if (root.hasObjectMember("name") && root["name"].isString()) p.name = clipUtf8(root["name"].getString(), 64);
         if (root.hasObjectMember("category") && root["category"].isString())
-            p.category = std::string(root["category"].getString());
+            p.category = clipUtf8(root["category"].getString(), 32);
         if (root.hasObjectMember("macros") && root["macros"].isArray()) {
             auto m = root["macros"];
             for (uint32_t i = 0; i < std::min<uint32_t>(m.size(), kMacros); ++i)
-                if (m[i].isString()) p.macroNames[i] = std::string(m[i].getString());
+                if (m[i].isString()) p.macroNames[i] = clipUtf8(m[i].getString(), kMacroNameChars);
         }
         if (root.hasObjectMember("params") && root["params"].isObject()) {
             auto params = root["params"];
@@ -190,6 +244,12 @@ std::string userPresetDir() {
 }
 
 bool readPresetFile(const std::string& path, Preset& out, std::string* error) {
+    std::error_code ec;
+    auto size = fs::file_size(toPath(path), ec);
+    if (!ec && size > kMaxPresetBytes) {
+        if (error) *error = path + " is too large for a preset";
+        return false;
+    }
     std::ifstream in(toPath(path), std::ios::binary);
     if (!in) {
         if (error) *error = "can't open " + path;
@@ -225,7 +285,16 @@ bool saveUserPreset(Preset& preset, std::string* error) {
         if (error) *error = "can't create " + fromPath(dir) + ": " + ec.message();
         return false;
     }
-    fs::path file = dir / toPath(sanitizeFileName(preset.name) + ".wtpreset");
+    // Saving again under the same name replaces that preset; a file that holds a different one (a name
+    // that only differs in case on a case-insensitive disk, or in a character files can't hold) is
+    // kept, and this one gets a number.
+    std::string stem = sanitizeFileName(preset.name);
+    fs::path file = dir / toPath(stem + ".wtpreset");
+    for (int n = 2; n < 1000; ++n) {
+        Preset existing;
+        if (!fs::exists(file, ec) || !readPresetFile(fromPath(file), existing) || existing.name == preset.name) break;
+        file = dir / toPath(stem + " " + std::to_string(n) + ".wtpreset");
+    }
     std::ofstream outFile(file, std::ios::binary | std::ios::trunc);
     if (!outFile) {
         if (error) *error = "can't write " + fromPath(file);

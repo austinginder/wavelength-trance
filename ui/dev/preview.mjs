@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const pwPath = process.env.PLAYWRIGHT || '/Users/austin/Documents/node_modules/playwright/index.mjs';
+const pwPath = process.env.PLAYWRIGHT || path.join(os.homedir(), 'node_modules', 'playwright', 'index.mjs');
 const { chromium } = await import(pathToFileURL(pwPath).href);
 const outDir = process.argv[2] || process.env.WT_SHOT_DIR || path.join(os.tmpdir(), 'wt-gui');
 fs.mkdirSync(outDir, { recursive: true });

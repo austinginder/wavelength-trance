@@ -38,6 +38,10 @@ struct FactoryPresetDef {
 const std::vector<FactoryPresetDef>& factoryPresetDefs();  // factory_presets.cpp
 
 const std::vector<Preset>& factoryPresets();
+
+// The first maxChars characters of UTF-8 text, never cutting one in half. Macro names hold 24.
+constexpr size_t kMacroNameChars = 24;
+std::string clipUtf8(std::string_view s, size_t maxChars);
 Preset initPreset();
 Preset capturePreset(const ParamStore& store, std::string name, std::string category,
                      const std::array<std::string, kMacros>& macroNames);

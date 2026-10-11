@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cctype>
+#include <clocale>
 #include <cstdlib>
 #include <deque>
 #include <unordered_map>
@@ -295,7 +296,20 @@ const Registry& registry() {
 std::string fmt(const char* f, double v) {
     char buf[64];
     std::snprintf(buf, sizeof buf, f, v);
+    cDecimal(buf);
     return buf;
+}
+
+// strtod with a '.' or ',' decimal point whatever the C locale is (a host may set one that uses ',').
+double parseNumber(const std::string& text, size_t& used) {
+    std::string t = text;
+    const char point = *std::localeconv()->decimal_point;
+    for (auto& c : t)
+        if (c == '.' || c == ',') c = point;
+    char* end = nullptr;
+    double v = std::strtod(t.c_str(), &end);
+    used = size_t(end - t.c_str());
+    return v;
 }
 
 std::string trimNumber(double v, int maxDecimals) {
@@ -400,19 +414,20 @@ bool textToValue(const ParamDef& d, const std::string& text, double& out) {
             if (d.labels[i] == text) return out = double(i), true;
     }
     if (d.id == P::OscAPW || d.id == P::OscBPW) {  // typed as a pulse duty, 50% (square) .. 4%
-        char* e = nullptr;
-        double duty = std::strtod(text.c_str(), &e);
-        if (e == text.c_str()) return false;
+        size_t used = 0;
+        double duty = parseNumber(text, used);
+        if (!used) return false;
         return out = clampValue(d, (50.0 - duty) / 46.0), true;
     }
     if (text == "Off") {  // the display text of glide and the EQ cuts at their end stops
         if (d.id == P::VoiceGlide || d.id == P::EqLowCut) return out = d.min, true;
         if (d.id == P::EqHighCut) return out = d.max, true;
     }
-    char* end = nullptr;
-    double r = std::strtod(text.c_str(), &end);
-    if (end == text.c_str()) return false;
-    std::string rest(end);
+    size_t used = 0;
+    double r = parseNumber(text, used);
+    if (!used) return false;
+    std::string rest = text.substr(used);
+    for (auto& c : rest) c = char(std::tolower(static_cast<unsigned char>(c)));
     auto has = [&](const char* s) { return rest.find(s) != std::string::npos; };
     switch (d.unit) {
         case Unit::Percent:
@@ -471,6 +486,11 @@ std::string jsonEscape(std::string_view s) {
     return out;
 }
 
+void cDecimal(char* s) {
+    for (; *s; ++s)
+        if (*s == ',') *s = '.';
+}
+
 std::string paramsJson(const ParamStore* store) {
     static const char* kinds[] = {"float", "int", "enum", "bool"};
     auto& defs = paramDefs();
@@ -478,6 +498,7 @@ std::string paramsJson(const ParamStore* store) {
     char num[64];
     auto n = [&](double v) {
         std::snprintf(num, sizeof num, "%.17g", v);
+        cDecimal(num);
         return std::string(num);
     };
     for (size_t i = 0; i < defs.size(); ++i) {

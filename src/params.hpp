@@ -140,5 +140,7 @@ struct ParamStore {
 // parameter's current value and text when a store is given, else its default.
 std::string paramsJson(const ParamStore* store);
 std::string jsonEscape(std::string_view s);
+// Turns a decimal comma that snprintf wrote under a host's C locale back into a point.
+void cDecimal(char* s);
 
 }  // namespace wt

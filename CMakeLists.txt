@@ -115,6 +115,10 @@ if (APPLE)
       "$<TARGET_BUNDLE_CONTENT_DIR:wavelength-trance_auv2>/Info.plist"
     DEPENDS wavelength-trance_auv2
     COMMENT "Refreshing the AU's Info.plist")
+  # clap-wrapper names the standalone app "<name>.standalone", which isn't a valid bundle identifier
+  add_custom_command(TARGET wavelength-trance_standalone POST_BUILD
+    COMMAND plutil -replace CFBundleIdentifier -string "${WT_PLUGIN_ID}.standalone"
+      "$<TARGET_BUNDLE_CONTENT_DIR:wavelength-trance_standalone>/Info.plist")
 endif()
 
 # Tools: offline renderer (drives the CLAP in-process) and the parameter table as JSON.

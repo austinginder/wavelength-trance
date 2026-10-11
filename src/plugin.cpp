@@ -1,6 +1,7 @@
 // CLAP glue: descriptor, factory, parameters, state, note/MIDI input, transport and the editor.
 #include <clap/clap.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -90,6 +91,18 @@ std::string hostName(const ParamDef& d) {
 
 std::string jsonString(const std::string& s) { return "\"" + jsonEscape(s) + "\""; }
 
+// A factory preset's index from its preset-discovery load key: its name (or, from hosts that indexed
+// a build before 0.1.0, its position).
+int factoryPresetIndex(const char* loadKey) {
+    auto& presets = factoryPresets();
+    for (size_t i = 0; i < presets.size(); ++i)
+        if (presets[i].name == loadKey) return int(i);
+    char* end = nullptr;
+    long index = std::strtol(loadKey, &end, 10);
+    if (end != loadKey && !*end && index >= 0 && index < long(presets.size())) return int(index);
+    return -1;
+}
+
 // Flush denormals to zero on the audio thread for the duration of a process call: decaying filter
 // and reverb tails otherwise cost a fortune on x86.
 struct DenormalGuard {
@@ -176,6 +189,7 @@ public:
             if (v == uiSent[i]) continue;
             uiSent[i] = v;
             std::snprintf(num, sizeof num, "%.17g", v);
+            cDecimal(num);
             if (!changes.empty()) changes += ",";
             changes += "{\"id\":" + std::to_string(defs[i].id) + ",\"value\":" + num + ",\"text\":" +
                        jsonString(valueText(defs[i], v)) + "}";
@@ -192,7 +206,9 @@ public:
         std::string macros;
         for (int i = 0; i < kMacros; ++i) macros += (i ? "," : "") + jsonString(macroNames[i]);
         std::snprintf(num, sizeof num, "{\"l\":%.4f,\"r\":%.4f,\"limit\":%.2f}", ml, mr, gr);
-        return "{\"changes\":[" + changes + "],\"preset\":{\"index\":" + std::to_string(presetIndex) +
+        cDecimal(num);
+        return "{\"changes\":[" + changes + "],\"presetsGen\":" + std::to_string(presetsGen) +
+               ",\"preset\":{\"index\":" + std::to_string(presetIndex) +
                ",\"name\":" + jsonString(presetName) + ",\"category\":" + jsonString(presetCategory) +
                ",\"dirty\":" + (isDirty() ? "true" : "false") + "},\"macroNames\":[" + macros + "],\"meter\":" + num +
                ",\"gateStep\":" + std::to_string(gateStep) + ",\"voices\":" + std::to_string(voices) + "}";
@@ -257,7 +273,7 @@ public:
 
     void setMacroName(int index, const std::string& name) override {
         if (index < 0 || index >= kMacros) return;
-        macroNames[index] = name.substr(0, 24);
+        macroNames[index] = clipUtf8(name, kMacroNameChars);
         markDirty();
     }
 
@@ -278,9 +294,10 @@ private:
         return true;
     }
 
-    bool activate(double sampleRate, uint32_t maxFrames) {
+    bool activate(double sr, uint32_t maxFrames) {
+        sampleRate = sr;
         if (!engine) engine = std::make_unique<Engine>(store);
-        engine->prepare(sampleRate, std::max<uint32_t>(maxFrames, 1));
+        engine->prepare(sr, std::max<uint32_t>(maxFrames, 1));
         active = true;
         return true;
     }
@@ -292,11 +309,26 @@ private:
         if (hostState && hostState->mark_dirty) hostState->mark_dirty(host);
     }
 
+    // Rereads the user folder (another instance may have saved). The loaded preset keeps its place by
+    // identity (a factory name or a user file), and presetsGen tells the page to fetch the list again.
     void refreshPresets() {
-        presets = factoryPresets();
-        auto user = loadUserPresets();
-        for (auto& p : user) presets.push_back(std::move(p));
-        if (presetIndex >= int(presets.size())) presetIndex = -1;
+        std::string current;
+        if (presetIndex >= 0 && presetIndex < int(presets.size()))
+            current = presets[presetIndex].factory ? "factory:" + presets[presetIndex].name : presets[presetIndex].path;
+        std::vector<Preset> list = factoryPresets();
+        for (auto& p : loadUserPresets()) list.push_back(std::move(p));
+        bool changed = list.size() != presets.size();
+        for (size_t i = 0; !changed && i < list.size(); ++i)
+            changed = list[i].name != presets[i].name || list[i].path != presets[i].path;
+        presets = std::move(list);
+        if (changed) ++presetsGen;
+        if (!current.empty()) {
+            presetIndex = -1;
+            for (size_t i = 0; i < presets.size(); ++i)
+                if ((presets[i].factory ? "factory:" + presets[i].name : presets[i].path) == current) presetIndex = int(i);
+        } else if (presetIndex >= int(presets.size())) {
+            presetIndex = -1;
+        }
     }
 
     void applyPresetNow(const Preset& p, int index) {
@@ -429,7 +461,10 @@ private:
 
         Transport t;
         if (auto* tr = proc->transport) {
-            if (tr->flags & CLAP_TRANSPORT_HAS_TEMPO) t.bpm = tr->tempo;
+            if (tr->flags & CLAP_TRANSPORT_HAS_TEMPO) {
+                t.bpm = tr->tempo;
+                if (tr->tempo > 1.0) hostBpm.store(tr->tempo, std::memory_order_relaxed);
+            }
             t.playing = (tr->flags & CLAP_TRANSPORT_IS_PLAYING) != 0;
             if (tr->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE) {
                 t.hasBeats = true;
@@ -473,6 +508,7 @@ private:
         if (!std::strcmp(id, CLAP_EXT_PARAMS)) return &paramsExt;
         if (!std::strcmp(id, CLAP_EXT_STATE)) return &stateExt;
         if (!std::strcmp(id, CLAP_EXT_PRESET_LOAD) || !std::strcmp(id, CLAP_EXT_PRESET_LOAD_COMPAT)) return &presetLoadExt;
+        if (!std::strcmp(id, CLAP_EXT_TAIL)) return &tailExt;
 #if defined(__APPLE__) || defined(_WIN32)
         if (!std::strcmp(id, CLAP_EXT_GUI)) return &guiExt;
 #endif
@@ -487,14 +523,40 @@ private:
 
     static const clap_plugin_state stateExt;
     static const clap_plugin_preset_load presetLoadExt;
+    static const clap_plugin_tail tailExt;
+
+    // How long the sound can go on after the last note-off: the amp release, the reverb's decay and
+    // the delay's repeats down to -60 dB, whichever is longest (offline renders and hosts that
+    // suspend idle plugins use it).
+    uint32_t tailSamples() const {
+        auto real = [&](uint32_t id) {
+            int i = paramIndex(id);
+            return toReal(paramDefs()[i], store.get(i));
+        };
+        auto on = [&](uint32_t id) { return store.byId(id) >= 0.5; };
+        double sec = real(P::AmpR);
+        if (on(P::ReverbOn)) sec = std::max(sec, real(P::ReverbPredelay) / 1000.0 + real(P::ReverbDecay));
+        if (on(P::DelayOn)) {
+            double beat = 60.0 / hostBpm.load(std::memory_order_relaxed);
+            double time = on(P::DelaySync)
+                              ? kDivBeats[std::clamp(int(std::lround(store.byId(P::DelayDivL))), 0, kDivCount - 1)] * beat
+                              : real(P::DelayTimeL) / 1000.0;
+            double fb = std::clamp(real(P::DelayFeedback), 0.0, 0.99);
+            double repeats = fb > 0.001 ? std::ceil(std::log(0.001) / std::log(fb)) : 1.0;
+            sec = std::max(sec, time * (repeats + 1));
+        }
+        return uint32_t(std::min(sec + 0.1, 60.0) * sampleRate);
+    }
+    double sampleRate = 48000;
+    std::atomic<double> hostBpm{140};  // the last tempo process() saw, for tailSamples()
 
     // Loads a preset the host found through preset discovery: a factory preset by index, or a file.
     bool loadFromLocation(uint32_t kind, const char* location, const char* loadKey) {
         std::string error;
         if (kind == CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN && loadKey) {
             refreshPresets();
-            int index = std::atoi(loadKey);
-            if (index >= 0 && index < int(factoryPresets().size())) {
+            int index = factoryPresetIndex(loadKey);
+            if (index >= 0) {
                 applyPresetNow(presets[index], index);
                 if (hostPresetLoad && hostPresetLoad->loaded) hostPresetLoad->loaded(host, kind, location, loadKey);
                 return true;
@@ -544,6 +606,7 @@ private:
     std::vector<double> uiSent;
 
     std::vector<Preset> presets;
+    uint32_t presetsGen = 0;
     Preset initPreset_ = wt::initPreset();
     int presetIndex = -1;
     std::string presetName = "Init", presetCategory = "Init";
@@ -717,6 +780,10 @@ const clap_plugin_gui Plugin::guiExt = {
     },
 };
 
+const clap_plugin_tail Plugin::tailExt = {
+    [](const clap_plugin* p) { return self(p)->tailSamples(); },
+};
+
 const clap_plugin_preset_load Plugin::presetLoadExt = {
     [](const clap_plugin* p, uint32_t kind, const char* location, const char* loadKey) {
         return self(p)->loadFromLocation(kind, location, loadKey);
@@ -774,8 +841,8 @@ const clap_preset_discovery_provider* createProvider(const clap_preset_discovery
         if (kind == CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN) {
             auto& presets = factoryPresets();
             for (size_t i = 0; i < presets.size(); ++i) {
-                std::string key = std::to_string(i);
-                if (!r->begin_preset(r, presets[i].name.c_str(), key.c_str())) break;
+                // the load key is the name, so a later version can add presets anywhere in the bank
+                if (!r->begin_preset(r, presets[i].name.c_str(), presets[i].name.c_str())) break;
                 describe(r, presets[i], CLAP_PRESET_DISCOVERY_IS_FACTORY_CONTENT);
             }
             return true;
