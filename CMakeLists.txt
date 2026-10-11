@@ -19,16 +19,44 @@ set(WT_PLUGIN_NAME "Wavelength Trance")
 set(WT_PLUGIN_ID "run.wavelength.trance")
 
 include(FetchContent)
-# CLAP: the plugin ABI (header-only, MIT)
-FetchContent_Declare(clap
-  GIT_REPOSITORY https://github.com/free-audio/clap.git
-  GIT_TAG 1.2.10
-  GIT_SHALLOW TRUE)
 # choc (ISC): the embedded WebView the editor runs in, plus JSON for presets
 FetchContent_Declare(choc
   GIT_REPOSITORY https://github.com/Tracktion/choc.git
   GIT_TAG 9606a6615b592605993d92733cdfd6ca6ecbd825
   SOURCE_SUBDIR wt-no-build)
+FetchContent_MakeAvailable(choc)
+
+set(WT_WARNINGS -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare)
+
+# The browser build (emcmake cmake -S . -B build-web): the engine as WebAssembly plus the demo page
+# around the editor, and no plugin formats. See web/readme.md.
+if (EMSCRIPTEN)
+  add_compile_options(-fwasm-exceptions)
+  add_link_options(-fwasm-exceptions)
+endif()
+
+# DSP, parameters and presets: no plugin API, so tools, tests and the browser build use it directly.
+add_library(wt_core STATIC
+  src/params.cpp
+  src/engine.cpp
+  src/voice.cpp
+  src/presets.cpp
+  src/factory_presets.cpp)
+target_include_directories(wt_core PUBLIC src)
+target_include_directories(wt_core SYSTEM PUBLIC ${choc_SOURCE_DIR})
+target_compile_options(wt_core PRIVATE ${WT_WARNINGS})
+target_compile_definitions(wt_core PUBLIC WT_VERSION="${PROJECT_VERSION}")
+
+if (EMSCRIPTEN)
+  include(cmake/web.cmake)
+  return()
+endif()
+
+# CLAP: the plugin ABI (header-only, MIT)
+FetchContent_Declare(clap
+  GIT_REPOSITORY https://github.com/free-audio/clap.git
+  GIT_TAG 1.2.10
+  GIT_SHALLOW TRUE)
 # VST3 SDK (MIT since 3.8): the tag clap-wrapper v0.16 is built against; only what clap-wrapper
 # compiles, so no SDK targets of its own
 FetchContent_Declare(vst3sdk
@@ -43,7 +71,7 @@ FetchContent_Declare(clap_wrapper
   GIT_TAG v0.16.0
   GIT_SHALLOW TRUE
   SOURCE_SUBDIR wt-no-build)
-FetchContent_MakeAvailable(clap choc vst3sdk clap_wrapper)
+FetchContent_MakeAvailable(clap vst3sdk clap_wrapper)
 
 set(VST3_SDK_ROOT ${vst3sdk_SOURCE_DIR} CACHE PATH "" FORCE)
 set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES TRUE CACHE BOOL "" FORCE)
@@ -57,20 +85,6 @@ add_custom_command(
   COMMAND ${CMAKE_COMMAND} -DINPUT=${WT_UI_SOURCE} -DOUTPUT=${WT_UI_GENERATED} -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
   DEPENDS ${WT_UI_SOURCE} ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
   COMMENT "Embedding the editor UI")
-
-set(WT_WARNINGS -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare)
-
-# DSP, parameters and presets: no plugin API, so tools and tests can use it directly.
-add_library(wt_core STATIC
-  src/params.cpp
-  src/engine.cpp
-  src/voice.cpp
-  src/presets.cpp
-  src/factory_presets.cpp)
-target_include_directories(wt_core PUBLIC src)
-target_include_directories(wt_core SYSTEM PUBLIC ${choc_SOURCE_DIR})
-target_compile_options(wt_core PRIVATE ${WT_WARNINGS})
-target_compile_definitions(wt_core PUBLIC WT_VERSION="${PROJECT_VERSION}")
 
 # The CLAP itself, as a static library clap-wrapper links into every format.
 add_library(wt_impl STATIC
