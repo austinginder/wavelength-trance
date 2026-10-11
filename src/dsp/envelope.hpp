@@ -15,6 +15,7 @@ struct Adsr {
     float releaseCoef = 0, releaseBase = 0;
     float sustain = 1;
     float sampleRate = 48000;
+    float sustainGlide = 0.002f;  // per sample at 48 kHz (~10 ms)
 
     static constexpr float kAttackOvershoot = 0.3f;   // larger = straighter attack
     static constexpr float kDecayTarget = 0.0001f;    // decays reach ~-80 dB in their stage time
@@ -35,6 +36,7 @@ struct Adsr {
         decayBase = (sustain - kDecayTarget) * (1.0f - decayCoef);
         releaseCoef = coef(r, kDecayTarget, sr);
         releaseBase = -kDecayTarget * (1.0f - releaseCoef);
+        sustainGlide = 1.0f - std::pow(1.0f - 0.002f, 48000.0f / std::max(sr, 1.0f));
     }
 
     void gate(bool on) {
@@ -58,7 +60,7 @@ struct Adsr {
                 level = decayBase + level * decayCoef;
                 if (level <= sustain) stage = Sustain;
                 break;
-            case Sustain: level += (sustain - level) * 0.002f; break;  // glides when sustain moves
+            case Sustain: level += (sustain - level) * sustainGlide; break;  // glides when sustain moves
             case Release:
                 level = releaseBase + level * releaseCoef;
                 if (level <= 0.0f) {

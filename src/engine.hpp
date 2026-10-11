@@ -176,8 +176,9 @@ private:
     float fxFade[8] = {};  // 0 = bypassed, 1 = fully in
     std::array<float, kFxBlock> fadeL{}, fadeR{};
     Smoother volume, width;
-    Svf sideHighpass;  // keeps everything below ~110 Hz mono
+    Svf sideLowpass;  // keeps everything below ~110 Hz mono
     uint32_t silentSamples = 0;
+    uint32_t sleepAfter = 0;  // silent samples before isSleeping(): longer while echoes can come round
 };
 
 }  // namespace wt

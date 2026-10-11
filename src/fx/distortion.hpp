@@ -158,12 +158,13 @@ inline DistParams distParams(int type, float drive) {
 // is fractional, so the reduced rate glides with drive instead of stepping.
 struct Crusher {
     float held = 0, phase = 16;
+    float inc = 1;  // 48 kHz samples per sample, so the reduced rate is the same at any sample rate
     void reset() {
         held = 0;
         phase = 16;  // take the first sample immediately
     }
     inline float process(float x, const DistParams& p) {
-        phase += 1.0f;
+        phase += inc;
         if (phase >= p.hold) {
             phase -= p.hold;
             if (phase >= p.hold) phase = 0;
@@ -211,7 +212,10 @@ struct Distortion {
         mix.setTime(0.01f, sr);
         tone.setTime(0.02f, sr / kSub);
         fadeStep = 1.0f / (kFadeSec * sr);
-        for (Channel& c : ch) c.dc.set(25.0f, 0.7071f, sr);
+        for (Channel& c : ch) {
+            c.dc.set(25.0f, 0.7071f, sr);
+            c.crush.inc = 48000.0f / sr;
+        }
         reset();
     }
 

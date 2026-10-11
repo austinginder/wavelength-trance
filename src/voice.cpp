@@ -198,7 +198,7 @@ void Voice::controlUpdate(const VoiceSettings& s, const GlobalMod& g, int n) {
     incB = inc[1];
     pwA = pulseWidth(s.osc[0].wave, s.osc[0].pw + pwDst[0]);
     pwB = pulseWidth(s.osc[1].wave, s.osc[1].pw + pwDst[1]);
-    incSub = noteToHz(note - 12.0f * float(s.subOctave)) / sr;
+    incSub = std::min(noteToHz(note - 12.0f * float(s.subOctave)) / sr, 0.49f);  // like the main oscillators
 
     levelAPrev = levelA;
     levelBPrev = levelB;

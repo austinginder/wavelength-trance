@@ -132,9 +132,12 @@ struct Reverb {
                 hadamard(v);
                 float* base = lines.data();
                 for (int k = 0; k < kLines; ++k) {
-                    const float sign = (k & 2) ? -1.0f : 1.0f;  // inject L into even lines, R into odd
-                    const float x = v[k] + sign * ((k & 1) ? inR : inL);
-                    base[size_t(kPerm[k]) * lineSize + linePos] = undenorm(x);
+                    // inject L into the even lines and R into the odd ones (the lines each output side
+                    // taps), by the line written to, not the Hadamard row it comes from
+                    const int line = kPerm[k];
+                    const float sign = (k & 2) ? -1.0f : 1.0f;
+                    const float x = v[k] + sign * ((line & 1) ? inR : inL);
+                    base[size_t(line) * lineSize + linePos] = undenorm(x);
                 }
                 linePos = (linePos + 1) & lineMask;
 

@@ -20,7 +20,7 @@ Engine::Engine(const ParamStore& store) : params(store) {
     sustainedKeys.reserve(128);
     arpInput.reserve(128);
     arpPhysical.reserve(128);
-    arpSequence.reserve(512);
+    arpSequence.reserve(1024);  // 128 keys x 4 octaves, up and back
     arpSounding.reserve(256);
     arpScratch.reserve(128);
     heldScratch.reserve(128);
@@ -42,7 +42,7 @@ void Engine::prepare(double sampleRate, uint32_t frames) {
     reverb.prepare(float(sr));
     eq.prepare(float(sr));
     limiter.prepare(float(sr));
-    sideHighpass.set(110.0f, 0.7071f, float(sr));
+    sideLowpass.set(110.0f, 0.7071f, float(sr));
     volume.setTime(0.02f, float(sr));
     width.setTime(0.02f, float(sr));
     vs.sampleRate = float(sr);
@@ -70,7 +70,7 @@ void Engine::reset() {
     reverb.reset();
     eq.reset();
     limiter.reset();
-    sideHighpass.reset();
+    sideLowpass.reset();
     silentSamples = 0;
     freeBeat = 0;
     lastHostBeat = -1;
@@ -181,11 +181,16 @@ void Engine::readSettings() {
             else voiceNoteOn(h.key, h.channel, h.velocity, h.noteId);
         }
     }
-    if (arp.latch && !latch && arpPhysical.empty()) {
-        arpInput.clear();
+    if (arp.latch && !latch) {
+        // latch off: the arp keeps only the keys still held
+        eraseIf(arpInput, [&](const ArpNote& n) {
+            return std::find(arpPhysical.begin(), arpPhysical.end(), n.key) == arpPhysical.end();
+        });
         arpBuildSequence();
-        arpReleaseAll();
-        arpNextBeat = -1;
+        if (arpInput.empty()) {
+            arpReleaseAll();
+            arpNextBeat = -1;
+        }
     }
     arp.latch = latch;
     if (arp.on) arpBuildSequence();
@@ -222,6 +227,12 @@ void Engine::readSettings() {
     fx.reverb = {flag(P::ReverbOn),       real(P::ReverbSize),   real(P::ReverbDecay), real(P::ReverbPredelay) / 1000.0f,
                  real(P::ReverbDamp),     real(P::ReverbLowCut), real(P::ReverbMix),   real(P::ReverbWidth)};
     fx.eq = {real(P::EqLowCut), real(P::EqLowGain), real(P::EqHighGain), real(P::EqHighCut)};
+    // Sleep only after the output has been silent for longer than an echo takes to come round (and
+    // the reverb's predelay), so a quiet stretch between delay repeats doesn't cut them off.
+    float wait = 0.5f;
+    if (fx.delay.on) wait += 1.25f * std::max(fx.delay.timeL, fx.delay.timeR) + 0.05f;
+    if (fx.reverb.on) wait += fx.reverb.predelay;
+    sleepAfter = uint32_t(double(wait) * sr);
     fx.volumeDb = real(P::MasterVolume);
     fx.width = real(P::MasterWidth);
     settingsDirty = false;
@@ -231,7 +242,8 @@ void Engine::readSettings() {
 
 void Engine::noteOn(int key, int channel, float velocity, int32_t noteId) {
     bool idle = std::none_of(voices.begin(), voices.end(), [](const Voice& v) { return v.active; });
-    if (idle && heldKeys.empty() && !transport.playing) {
+    bool arpRunning = arpNextBeat >= 0 || !arpSounding.empty();
+    if (idle && heldKeys.empty() && !arpRunning && !(transport.playing && transport.hasBeats)) {
         // free-running clock: the gate, pump and arp start their pattern on the first note
         blockBeat -= beatAt(nowOffset);
     }
@@ -243,22 +255,28 @@ void Engine::noteOn(int key, int channel, float velocity, int32_t noteId) {
 }
 
 void Engine::noteOff(int key, int channel, int32_t noteId) {
-    eraseIf(heldKeys, [&](const Held& h) { return h.key == key && h.channel == channel; });
+    eraseIf(heldKeys, [&](const Held& h) { return h.key == key && (channel < 0 || h.channel == channel); });
     if (arp.on) {
         arpKeyUp(key);
         return;
     }
     if (sustainDown) {
-        sustainedKeys.push_back(key);
+        if (std::find(sustainedKeys.begin(), sustainedKeys.end(), key) == sustainedKeys.end()) sustainedKeys.push_back(key);
         return;
     }
     voiceNoteOff(key, channel, noteId);
 }
 
 void Engine::choke(int key, int channel) {
+    if (key < 0) {  // a wildcard choke: everything stops, the arp too
+        allNotesOff();
+        for (auto& v : voices)
+            if (v.active) v.fastRelease();
+        return;
+    }
     eraseIf(heldKeys, [&](const Held& h) { return h.key == key && (channel < 0 || h.channel == channel); });
     for (auto& v : voices)
-        if (v.active && (key < 0 || v.key == key)) v.fastRelease();
+        if (v.active && v.key == key) v.fastRelease();
     if (arp.on) arpKeyUp(key);
 }
 
@@ -358,8 +376,9 @@ void Engine::voiceNoteOn(int key, int channel, float velocity, int32_t noteId, f
 
 void Engine::voiceNoteOff(int key, int channel, int32_t noteId) {
     if (voiceMode == ModePoly) {
+        // with note ids, only that note's voice (two notes can overlap on one key)
         for (auto& v : voices)
-            if (v.active && v.held && v.key == key) v.release();
+            if (v.active && v.held && v.key == key && (noteId < 0 || v.noteId < 0 || v.noteId == noteId)) v.release();
         return;
     }
     Voice* mono = nullptr;
@@ -438,12 +457,16 @@ void Engine::arpStep(double beat) {
     const double stepLen = arp.stepBeats;
     const float gateLen = clampf(arp.gate + globalDst[DstArpGate], 0.05f, 1.0f);
     const double offBeat = beat + std::max(0.02, double(gateLen)) * stepLen;
-    const int step = arp.steps[arpStepCount % uint64_t(arp.patternLength)];
+    // the pattern of rests and accents is locked to the song position while the host plays
+    const uint64_t stepIndex = transport.playing && transport.hasBeats
+                                   ? uint64_t(std::max(0.0, std::floor(beat / stepLen + 1e-6)))
+                                   : arpStepCount;
+    const int step = arp.steps[stepIndex % uint64_t(arp.patternLength)];
     auto velocity = [&](float v) { return step == ArpStepAccent ? std::min(1.0f, v + 0.45f * arp.accent) : v; };
     if (step == ArpStepRest) {
         // a rest: nothing plays and the note order waits for the next step
     } else if (arp.mode == ArpChord) {
-        int octave = int(arpStepCount % uint64_t(arpOctavesNow));
+        int octave = int(stepIndex % uint64_t(arpOctavesNow));
         for (auto& n : arpInput) {
             voiceNoteOn(n.key + 12 * octave, 0, velocity(n.velocity), -1, step == ArpStepAccent ? arp.accent : 0.0f);
             arpSounding.push_back({n.key + 12 * octave, offBeat});
@@ -584,8 +607,14 @@ void Engine::render(uint32_t offset, uint32_t n) {
 }
 
 void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
-    if (frames > maxFrames) frames = maxFrames;
-    if (!transport.playing || !transport.hasBeats) freeBeat = blockBeat + double(frames) * beatsPerSample;
+    if (frames > maxFrames) {  // hosts mustn't send more than activate() allowed: silence the rest
+        std::fill(outL + maxFrames, outL + frames, 0.0f);
+        std::fill(outR + maxFrames, outR + frames, 0.0f);
+        frames = maxFrames;
+    }
+    // The free clock carries on from wherever the host's stopped, so the arp's pending steps and
+    // note-offs stay in the same time base when the transport stops.
+    freeBeat = blockBeat + double(frames) * beatsPerSample;
 
     // Switching an effect crossfades over ~10 ms (it runs on a copy while fading) instead of cutting.
     const float fadeStep = 1.0f / (0.01f * float(sr));
@@ -611,7 +640,7 @@ void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
         }
     };
     auto c01 = [](float v) { return clampf(v, 0.0f, 1.0f); };
-    float peakL = 0, peakR = 0, blockGr = 0;
+    float peakL = 0, peakR = 0, blockGr = 0, preGatePeak = 0;
 
     for (uint32_t pos = 0; pos < frames; pos += kFxBlock) {
         uint32_t n = std::min<uint32_t>(kFxBlock, frames - pos);
@@ -622,6 +651,8 @@ void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
 
         // the trance gate runs first (its echoes and reverb fill the gaps) or after the delay and reverb
         auto runGate = [&] {
+            if (fx.gate.post && fx.gate.on)  // a closed gate can hide a tail that is still ringing
+                for (int i = 0; i < ni; ++i) preGatePeak = std::max({preGatePeak, std::fabs(L[i]), std::fabs(R[i])});
             run(0, fx.gate.on, gate, L, R, ni, [&](float* l, float* r) {
                 gate.set(fx.gate.steps, fx.gate.numSteps, fx.gate.stepBeats,
                          clampf(fx.gate.length + globalDst[DstGateLength], 0.05f, 1.0f), fx.gate.attack,
@@ -666,7 +697,10 @@ void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
         for (int i = 0; i < ni; ++i) {
             float w = width.next();
             float g = volume.next() * kOutputGain;
-            float mid = 0.5f * (L[i] + R[i]), side = sideHighpass.highpass(0.5f * (L[i] - R[i]) * w);
+            // side minus its low-pass rather than a high-pass: no phase shift on the side channel
+            // above the corner, so hard-panned sounds stay where they are
+            float mid = 0.5f * (L[i] + R[i]), side = 0.5f * (L[i] - R[i]) * w;
+            side -= sideLowpass.lowpass(side);
             L[i] = (mid + side) * g;
             R[i] = (mid - side) * g;
         }
@@ -689,13 +723,13 @@ void Engine::endBlock(float* outL, float* outR, uint32_t frames) {
         if (v.active && !v.stolen) ++count;
     voiceCount.store(count, std::memory_order_relaxed);
 
-    if (count == 0 && std::max(peakL, peakR) < 3e-6f) silentSamples += frames;
+    if (count == 0 && std::max({peakL, peakR, preGatePeak}) < 3e-6f) silentSamples += frames;
     else silentSamples = 0;
 }
 
 bool Engine::isSleeping() const {
     bool anyVoice = std::any_of(voices.begin(), voices.end(), [](const Voice& v) { return v.active; });
-    return !anyVoice && arpNextBeat < 0 && silentSamples > uint32_t(sr * 0.5);
+    return !anyVoice && arpNextBeat < 0 && arpSounding.empty() && silentSamples > sleepAfter;
 }
 
 }  // namespace wt
