@@ -1,8 +1,22 @@
 # Wavelength Trance
 
-A trance synthesizer plugin. Supersaw leads, plucks, pads, offbeat and rolling basses, 303-style acid, arps, stabs, gated chords and risers, with the effects trance is built on: ping-pong delay, a lush hall, the trance gate and sidechain pump. It is a CLAP first, wrapped as VST3, Audio Unit (AUv2) and a standalone app, and it is MIT-licensed from top to bottom.
+A trance synthesizer plugin. Supersaw leads, plucks, pads, offbeat and rolling basses, 303-style acid, arps, stabs, gated chords and risers, with the effects trance is built on: ping-pong delay, a lush hall, the trance gate and sidechain pump. It is a CLAP first, wrapped as VST3, Audio Unit (AUv2) and a standalone app, and it is MIT-licensed.
 
-https://wavelength.run
+https://wavelength.run/trance/ has the download and a version you can play in the browser: the same engine and editor, compiled to WebAssembly.
+
+## Download
+
+[wavelength-trance-macos.zip](https://github.com/austinginder/wavelength-trance/releases/latest/download/wavelength-trance-macos.zip) has the CLAP, VST3, Audio Unit and standalone app for macOS 11 or later, universal (Apple silicon and Intel).
+
+1. Copy `Wavelength Trance.clap` to `~/Library/Audio/Plug-Ins/CLAP`, `.vst3` to `~/Library/Audio/Plug-Ins/VST3` and `.component` to `~/Library/Audio/Plug-Ins/Components`, and the app wherever you like.
+2. The builds aren't notarized by Apple yet, so macOS quarantines them after a download. Clear that once in Terminal:
+   ```sh
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/*/Wavelength\ Trance.*
+   xattr -dr com.apple.quarantine /Applications/Wavelength\ Trance.app
+   ```
+3. Rescan plugins in your DAW. Logic and GarageBand see the Audio Unit after a restart.
+
+Windows and Linux builds aren't released yet. The code is written for them (WebView2 on Windows, no editor on Linux so far), but neither has been tested.
 
 ## What's inside
 
@@ -18,7 +32,7 @@ https://wavelength.run
 - **Effects:** distortion (soft, hard, tube, wavefolder at 2x oversampling, and a bit crusher), chorus (classic, or a Juno-60 style ensemble), phaser, delay (ping-pong, stereo or mono; tempo-synced or in milliseconds; filters and saturation in the feedback; tape wobble; ducking so echoes bloom between notes), reverb (an 8-line feedback delay network hall), EQ, sidechain-style pump, master width and an output limiter. The low end below ~110 Hz is always kept mono.
 - **54 factory presets** in Lead, Pluck, Pad, Bass, Acid, Arp, Stab, Gate, FX and Keys, levelled so browsing doesn't jump in loudness. Basses carry a sub an octave down, so write them around E2 to C3. The risers sweep over LFO 2's division (8 bars up, 4 down by default), so they land on the drop at any tempo.
 - **User presets** save as JSON (`.wtpreset`) to `~/Library/Application Support/Wavelength Trance/Presets` on macOS (`%APPDATA%\Wavelength Trance\Presets` on Windows, `~/.local/share/wavelength-trance/presets` on Linux).
-- **Host integration:** every parameter is automatable with readable names and values, state saves by parameter key (presets from older versions keep loading), and CLAP preset discovery lists the factory and user presets in hosts that read it (Bitwig Studio, Wavelength).
+- **Host integration:** every parameter is automatable with readable names and values, state saves by parameter key (presets from older versions keep loading), CLAP preset discovery lists the factory and user presets in hosts that read it (Bitwig Studio, Wavelength) and loads factory presets by name, and the plugin reports its tail (release, reverb and delay) so offline renders keep it.
 - **Editor:** an HTML interface in an embedded WebView (WKWebView on macOS, WebView2 on Windows), with a light that shows when the output limiter is working.
 - **Computer-keyboard piano (standalone app):** with Caps Lock on, the keyboard plays notes in the layout DAWs use: A to ' are the white keys from C3, W E T Y U O P the black keys, Z and X shift the octave, C and V change velocity. Inside a DAW the plugin leaves the keyboard to the host.
 
@@ -38,10 +52,20 @@ To try them in a DAW, copy them to `~/Library/Audio/Plug-Ins/CLAP`, `VST3` and `
 ## Tools and tests
 
 - `build/wt-render --all --out DIR` renders every factory preset through the plugin's CLAP interface with a test pattern that suits its category (chords for pads, an offbeat line for basses, a 303 line for acid, held chords for arps) and prints peak, RMS, stereo correlation, CPU and NaN counts. `--preset NAME`, `--pattern`, `--set key=text` (e.g. `--set filter.cutoff=800Hz`), `--bpm`, `--bars`.
-- `build/wt-test-state` saves a randomized state, reloads it into a new instance and compares every parameter.
+- `build/wt-test-state` saves a randomized state, reloads it into a new instance and compares every parameter. `build/wt-test-text` checks that every parameter's value text parses back to the same value, and `build/wt-test-chorus` checks the ensemble chorus.
 - `build/wt-params` prints the parameter table as JSON (the same data the editor gets).
-- `tools/fxtest_time.cpp` and `tools/fxtest_dyn.cpp` test the effects on their own (transparency at mix 0, stability, reverb decay times, gate and pump timing, aliasing, CPU).
+- `tools/fxtest_time.cpp` and `tools/fxtest_dyn.cpp` test the effects on their own (transparency at mix 0, stability, reverb decay times, gate and pump timing, aliasing, CPU). They aren't CMake targets; each file's header has its compile line.
+- `node ui/dev/preview.mjs` screenshots the editor in headless Chromium against `ui/dev/mock.js` and checks its controls (set `PLAYWRIGHT` to Playwright's `index.mjs` if it isn't in `~/node_modules`).
+- `node web/smoke.mjs` renders every factory preset through the browser build and compares it with `wt-render` (see [web/readme.md](web/readme.md)).
 - Validation: the CLAP passes [clap-validator](https://github.com/free-audio/clap-validator) (its two preset-discovery crawl tests deadlock inside the validator itself on any plugin that lists more than one preset; Wavelength and Bitwig read the same presets fine), the AU passes `auval -v aumu WvTr Wvln`, and the VST3 passes [pluginval](https://github.com/Tracktion/pluginval) at strictness 7 with its editor tests. pluginval's current release can't load the AU: its JUCE asks every continuous parameter for billions of value strings because clap-wrapper marks AU parameters "values have strings" (newer JUCE caps this; Logic and GarageBand rely on auval).
+
+## In the browser
+
+`web/` builds the same engine to WebAssembly with Emscripten and wraps the editor page in a small demo: audio in an AudioWorklet, a loop player, the computer keyboard and an on-screen piano, Web MIDI, presets saved in the browser and downloadable as `.wtpreset` files. [web/readme.md](web/readme.md) has the build and how to put it on a site.
+
+## Releases
+
+`scripts/build-release.sh v0.1.0 [--web] [--upload]` builds a tag on a Mac: the universal plugins (signed ad hoc), a smoke render through `wt-render`, `wavelength-trance-macos.zip` with the licences of everything linked in, the browser demo as `wavelength-trance-web.zip` with `--web`, and SHA256SUMS.txt, uploaded to the GitHub release with `--upload`.
 
 ## Layout
 
@@ -52,6 +76,7 @@ To try them in a DAW, copy them to `~/Library/Audio/Plug-Ins/CLAP`, `VST3` and `
 - `src/presets.*`, `src/factory_presets.cpp`: the preset format, user presets and the factory bank (written in real units: Hz, seconds, labels).
 - `src/plugin.cpp`: the CLAP plugin (params, state, notes and MIDI, transport, preset discovery and loading, the editor bridge). `src/entry.cpp` exports it; clap-wrapper builds the other formats from the same code.
 - `src/gui/editor.*`, `ui/index.html`: the editor. `ui/dev/` runs the page in a browser with a mock of the plugin for development.
+- `web/`: the browser build (`wt_web.cpp` is the C API over the engine; `host.js`, `worklet.js` and `shell.html` are the page) and `cmake/web.cmake` builds it.
 
 ## Preset format
 
@@ -67,4 +92,4 @@ Continuous values are the parameter's published value: real units for linear par
 
 ## License
 
-MIT, see [license](license). Third-party code is listed in [third_party.md](third_party.md).
+MIT, see [license](license). Third-party code is listed in [third_party.md](third_party.md): the Audio Unit also contains Apple's AudioUnitSDK (Apache 2.0), and the release archive carries every licence text.
