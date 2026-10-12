@@ -36,6 +36,15 @@ Windows and Linux builds aren't released yet. The code is written for them (WebV
 - **Editor:** an HTML interface in an embedded WebView (WKWebView on macOS, WebView2 on Windows), with a light that shows when the output limiter is working.
 - **Computer-keyboard piano (standalone app):** with Caps Lock on, the keyboard plays notes in the layout DAWs use: A to ' are the white keys from C3, W E T Y U O P the black keys, Z and X shift the octave, C and V change velocity. Inside a DAW the plugin leaves the keyboard to the host.
 
+## Use it from an agent
+
+[Wavelength](https://wavelength.run), the music engine for AI agents, plays Wavelength Trance like any other CLAP: a track names the plugin and a preset (`"plugin": "Wavelength Trance", "preset": "Euphoria Lead"`) and renders, with no screen and no DAW. For Claude Desktop, Cursor and other MCP clients, Wavelength's MCP server (`wavelength mcp`) does the same: it lists the presets and parameters, draws a patch card of how a preset sounds, and renders songs. Setup: https://wavelength.run/#mcp. In Claude Code, the Wavelength plugin brings the server and a skill for the whole songwriting process:
+
+```
+/plugin marketplace add austinginder/wavelength
+/plugin install wavelength@wavelength
+```
+
 ## Build
 
 Needs CMake 3.21+, Ninja and a C++20 compiler (Xcode's clang on macOS). Dependencies are fetched at configure time.
