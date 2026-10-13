@@ -5,6 +5,7 @@ All notable changes to Wavelength Trance. Versions follow semantic versioning.
 ## [Unreleased]
 
 ### Fixed
+- The editor shows the loaded preset's name, the output meter, the voice count, the trance gate's step and changes the host makes. The plugin's status report put dots where its JSON needed commas, so the page dropped every one.
 - Unison with an even number of voices no longer plays one of the middle pair at full level and the other at the Blend level, which leaned the image to one side. (The factory presets all use odd counts and sound the same.)
 
 ## [0.1.0] - 2026-10-11

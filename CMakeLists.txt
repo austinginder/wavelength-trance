@@ -147,6 +147,9 @@ target_link_libraries(wt-params PRIVATE wt_core)
 add_executable(wt-test-state tests/state_roundtrip.cpp)
 target_link_libraries(wt-test-state PRIVATE wt_impl)
 
+add_executable(wt-test-editor tests/editor_json.cpp)
+target_link_libraries(wt-test-editor PRIVATE wt_impl)
+
 add_executable(wt-test-text tests/text_roundtrip.cpp)
 target_link_libraries(wt-test-text PRIVATE wt_core)
 
