@@ -6,6 +6,8 @@ All notable changes to Wavelength Trance. Versions follow semantic versioning.
 
 ### Fixed
 - The editor shows the loaded preset's name, the output meter, the voice count, the trance gate's step and changes the host makes. The plugin's status report put dots where its JSON needed commas, so the page dropped every one.
+- The arp no longer plays a chord's first note twice (at Octaves 1) when the chord's notes arrive together: they reach it one at a time, and the order restarted from the top after the first. A changed chord now carries on from the note that played last.
+- A chord placed on a beat no longer fires two arp steps at once at tempos where a beat isn't a whole number of samples (140 BPM at 48 kHz): it arrives a fraction of a sample before the grid line, and the arp scheduled its second step on that line. The factory arps measure 0.1 to 0.4 dB quieter for it.
 - Unison with an even number of voices no longer plays one of the middle pair at full level and the other at the Blend level, which leaned the image to one side. (The factory presets all use odd counts and sound the same.)
 
 ## [0.1.0] - 2026-10-11
