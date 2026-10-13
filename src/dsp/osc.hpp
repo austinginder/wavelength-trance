@@ -82,13 +82,16 @@ struct UnisonOsc {
         count = std::clamp(n, 1, kMaxUnison);
         centre = count / 2;
         float spread = detuneSemis(clampf(detune, 0.0f, 1.0f));
-        float side = clampf(blend, 0.0f, 1.0f);
+        float sideLevel = clampf(blend, 0.0f, 1.0f);
+        // the centre voice (odd counts) or the innermost pair (even counts) at full level, the rest at blend
+        const int full = count == 1 ? 1 : (count & 1) ? 1 : 2;
         // power-normalise: unison voices are uncorrelated, so they sum by power
-        float norm = 1.0f / std::sqrt(1.0f + float(count - 1) * side * side);
+        float norm = 1.0f / std::sqrt(float(full) + float(count - full) * sideLevel * sideLevel);
         for (int i = 0; i < count; ++i) {
             float x = unisonPosition(i, count);
             ratio[i] = std::exp2(spread * x / 12.0f);
-            float level = (count == 1 || i == centre) ? 1.0f : side;
+            bool inner = (count & 1) ? i == centre : (i == count / 2 - 1 || i == count / 2);
+            float level = (count == 1 || inner) ? 1.0f : sideLevel;
             // voices pair up with their mirror (same |detune|) and each pair splits left/right, alternating
             // which side gets the flat one, so both sides carry the same spread and the same power
             int partner = count - 1 - i;

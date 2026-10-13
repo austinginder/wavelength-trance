@@ -2,6 +2,11 @@
 
 All notable changes to Wavelength Trance. Versions follow semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+- Unison with an even number of voices no longer plays one of the middle pair at full level and the other at the Blend level, which leaned the image to one side. (The factory presets all use odd counts and sound the same.)
+
 ## [0.1.0] - 2026-10-11
 
 The first release. A trance synthesizer as a CLAP, VST3, Audio Unit (AUv2) and standalone app for macOS (universal: Apple silicon and Intel, macOS 11 or later), plus the same engine and editor running in a web browser.
