@@ -4,6 +4,9 @@ All notable changes to Wavelength Trance. Versions follow semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- An icon: the app, the CLAP, the VST3 and the Audio Unit show the editor's two waves in neon on a dark tile in Finder, Spotlight and the Dock, instead of a blank one. `assets/icon.svg` is the source; `scripts/make-icon.sh` builds `assets/icon.icns`.
+
 ### Fixed
 - The editor shows the loaded preset's name, the output meter, the voice count, the trance gate's step and changes the host makes. The plugin's status report put dots where its JSON needed commas, so the page dropped every one.
 - The arp no longer plays a chord's first note twice (at Octaves 1) when the chord's notes arrive together: they reach it one at a time, and the order restarted from the top after the first. A changed chord now carries on from the note that played last.

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2150"/><stop offset="1" stop-color="#0a0c22"/></linearGradient>
+  <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient>
+  <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><feGaussianBlur stdDeviation="18"/></filter>
+  <filter id="glow2" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><feGaussianBlur stdDeviation="7"/></filter>
+  <filter id="shadowblur" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><feGaussianBlur stdDeviation="14"/></filter>
+  <filter id="soft" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="110"/></filter>
+  <clipPath id="tileclip"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  <filter id="glowW" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><feGaussianBlur stdDeviation="19"/></filter>
+</defs>
+<rect x="100" y="112" width="824" height="824" rx="185" fill="#000" opacity=".45" filter="url(#shadowblur)"/>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+<g clip-path="url(#tileclip)">
+  <ellipse cx="290" cy="250" rx="330" ry="300" fill="#3fe0ff" opacity=".42" filter="url(#soft)"/>
+  <ellipse cx="800" cy="860" rx="380" ry="330" fill="#ff5cc0" opacity=".38" filter="url(#soft)"/>
+  <g filter="url(#glowW)"><g transform="translate(177.6 182.0) scale(22.0)"><path d="M2 15c3.2 8 6.4 8 9.6 0s6.4-8 9.6 0 4.8 6 6.8 3" fill="none" stroke="#ff5cc0" stroke-width="2.6" stroke-linecap="round" opacity="0.85"/></g></g><g transform="translate(177.6 182.0) scale(22.0)"><path d="M2 15c3.2 8 6.4 8 9.6 0s6.4-8 9.6 0 4.8 6 6.8 3" fill="none" stroke="#ff5cc0" stroke-width="2" stroke-linecap="round" opacity="0.85"/></g><g transform="translate(177.6 182.0) scale(22.0)"><path d="M2 15c3.2 8 6.4 8 9.6 0s6.4-8 9.6 0 4.8 6 6.8 3" fill="none" stroke="#fff" stroke-width=".55" stroke-linecap="round" opacity=".55"/></g><g filter="url(#glowW)"><g transform="translate(177.6 182.0) scale(22.0)"><path d="M2 15c3.2-10 6.4-10 9.6 0s6.4 10 9.6 0 4.8-7 6.8-4" fill="none" stroke="#3fe0ff" stroke-width="2.6" stroke-linecap="round" opacity="1"/></g></g><g transform="translate(177.6 182.0) scale(22.0)"><path d="M2 15c3.2-10 6.4-10 9.6 0s6.4 10 9.6 0 4.8-7 6.8-4" fill="none" stroke="#3fe0ff" stroke-width="2" stroke-linecap="round" opacity="1"/></g><g transform="translate(177.6 182.0) scale(22.0)"><path d="M2 15c3.2-10 6.4-10 9.6 0s6.4 10 9.6 0 4.8-7 6.8-4" fill="none" stroke="#fff" stroke-width=".55" stroke-linecap="round" opacity=".55"/></g>
+</g>
+<rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+</svg>
