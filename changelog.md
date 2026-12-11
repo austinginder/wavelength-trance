@@ -5,6 +5,7 @@ All notable changes to Wavelength Trance. Versions follow semantic versioning.
 ## [Unreleased]
 
 ### Added
+- Windows: the CLAP and VST3 for 64-bit Windows 10 or later (`wavelength-trance-windows.zip`), cross-compiled with llvm-mingw and checked under Wine, where every factory preset measures the same as on a Mac. The editor runs in Microsoft Edge WebView2; it hasn't been tried on real Windows hardware yet. No standalone app on Windows so far.
 - An icon: the app, the CLAP, the VST3 and the Audio Unit show the editor's two waves in neon on a dark tile in Finder, Spotlight and the Dock, instead of a blank one. `assets/icon.svg` is the source; `scripts/make-icon.sh` builds `assets/icon.icns`.
 
 ### Fixed
