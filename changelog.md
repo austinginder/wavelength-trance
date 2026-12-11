@@ -2,6 +2,15 @@
 
 All notable changes to Wavelength Trance. Versions follow semantic versioning.
 
+## [0.1.2] - 2026-12-11
+
+The Windows editor: it shows up, opens again without taking the host down, and fits scaled displays.
+
+### Fixed
+- Windows: the editor was an empty grey window. WebView2 on Windows starts up a moment after it is asked for, and the page was loaded before it was ready, so nothing loaded; the page now loads when WebView2 says it is ready.
+- Windows: closing the editor and opening it again could crash the host (reported in FL Studio). The editor now stays alive between opens, hidden and taken out of the host's window, so it comes back at once instead of starting WebView2 again; a host that destroys its window first gets a new one.
+- Windows: the editor sizes itself for display scaling (125%, 150% and so on), from the host's scale or else the system's, instead of a fixed pixel size that cramped the page.
+
 ## [0.1.1] - 2026-12-11
 
 Windows: the CLAP and VST3 for 64-bit Windows, alongside the macOS build. Plus an icon, and fixes to the editor's status, the arp and even unison counts.
