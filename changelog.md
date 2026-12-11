@@ -2,7 +2,9 @@
 
 All notable changes to Wavelength Trance. Versions follow semantic versioning.
 
-## [Unreleased]
+## [0.1.1] - 2026-12-11
+
+Windows: the CLAP and VST3 for 64-bit Windows, alongside the macOS build. Plus an icon, and fixes to the editor's status, the arp and even unison counts.
 
 ### Added
 - Windows: the CLAP and VST3 for 64-bit Windows 10 or later (`wavelength-trance-windows.zip`), cross-compiled with llvm-mingw and checked under Wine, where every factory preset measures the same as on a Mac. The editor runs in Microsoft Edge WebView2; it hasn't been tried on real Windows hardware yet. No standalone app on Windows so far.
